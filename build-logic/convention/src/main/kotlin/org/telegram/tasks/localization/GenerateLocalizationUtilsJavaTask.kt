@@ -69,8 +69,24 @@ abstract class GenerateLocalizationUtilsJavaTask : DefaultTask() {
                 java.appendLine("            return null;")
                 java.appendLine("        }")
                 java.appendLine()
-                java.appendLine("        final String tag = locale.toLanguageTag().toLowerCase();")
+                java.appendLine("        String asset = getLocalizationAssetForTag(locale.toLanguageTag().toLowerCase(Locale.ROOT));")
+                java.appendLine("        if (asset != null) {")
+                java.appendLine("            return asset;")
+                java.appendLine("        }")
                 java.appendLine()
+                java.appendLine("        final String language = locale.getLanguage();")
+                java.appendLine("        final String country = locale.getCountry();")
+                java.appendLine("        if (!country.isEmpty()) {")
+                java.appendLine("            asset = getLocalizationAssetForTag(language + \"-\" + country.toLowerCase(Locale.ROOT));")
+                java.appendLine("            if (asset != null) {")
+                java.appendLine("                return asset;")
+                java.appendLine("            }")
+                java.appendLine("        }")
+                java.appendLine()
+                java.appendLine("        return getLocalizationAssetForTag(language);")
+                java.appendLine("    }")
+                java.appendLine()
+                java.appendLine("    private static String getLocalizationAssetForTag(String tag) {")
                 java.appendLine("        switch (tag) {")
 
                 for (tag in languageTags) {
@@ -79,22 +95,6 @@ abstract class GenerateLocalizationUtilsJavaTask : DefaultTask() {
                     java.append("\": return \"")
                     java.append(getLocalizationAssetName(tag))
                     java.appendLine("\";")
-                }
-
-                java.appendLine("        }")
-                java.appendLine()
-                java.appendLine("        final String language = locale.getLanguage();")
-                java.appendLine()
-                java.appendLine("        switch (language) {")
-
-                for (tag in languageTags) {
-                    if (!tag.contains('-')) {
-                        java.append("            case \"")
-                        java.append(escapeJavaString(tag))
-                        java.append("\": return \"")
-                        java.append(getLocalizationAssetName(tag))
-                        java.appendLine("\";")
-                    }
                 }
 
                 java.appendLine("            default: return null;")
