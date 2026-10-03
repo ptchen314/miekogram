@@ -9,7 +9,6 @@ import com.google.gson.JsonParser;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.BuildConfig;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Collections;
@@ -94,6 +93,7 @@ public class NekoConfig {
     public static boolean disableProximityEvents = false;
     public static boolean disableVoiceMessageAutoPlay = false;
     public static boolean forceFontWeightFallback = false;
+    public static boolean forceHttpStreaming = false;
     public static boolean formatTimeWithSeconds = false;
     public static boolean gooeyAvatarAnimation = true;
     public static boolean hideAllTab = false;
@@ -105,10 +105,12 @@ public class NekoConfig {
     public static boolean ignoreBlocked = false;
     public static boolean ignoreContentRestriction = false;
     public static boolean keepFormatting = true;
+    public static boolean localCustomEmoji = false;
     public static boolean mapDriftingFix = false;
     public static boolean markdownParseLinks = true;
     public static boolean mediaPreview = true;
     public static boolean minimizedStickerCreator = false;
+    public static boolean miniSenderAvatar = false;
     public static boolean newMarkdownParser = true;
     public static boolean openArchiveOnPull = false;
     public static boolean predictiveBackAnimation = true;
@@ -199,6 +201,7 @@ public class NekoConfig {
             disableProximityEvents = preferences.getBoolean("disableProximityEvents", false);
             disableVoiceMessageAutoPlay = preferences.getBoolean("disableVoiceMessageAutoPlay", false);
             forceFontWeightFallback = preferences.getBoolean("forceFontWeightFallback", false);
+            forceHttpStreaming = preferences.getBoolean("forceHttpStreaming", false);
             formatTimeWithSeconds = preferences.getBoolean("formatTimeWithSeconds", false);
             gooeyAvatarAnimation = preferences.getBoolean("gooeyAvatarAnimation", true);
             hideAllTab = preferences.getBoolean("hideAllTab", false);
@@ -210,10 +213,12 @@ public class NekoConfig {
             ignoreBlocked = preferences.getBoolean("ignoreBlocked2", false);
             ignoreContentRestriction = preferences.getBoolean("ignoreContentRestriction", false);
             keepFormatting = preferences.getBoolean("keepFormatting", true);
+            localCustomEmoji = preferences.getBoolean("localCustomEmoji", false);
             mapDriftingFix = preferences.getBoolean("mapDriftingFix", userMcc == 460);
             markdownParseLinks = preferences.getBoolean("markdownParseLinks", true);
             mediaPreview = preferences.getBoolean("mediaPreview", true);
             minimizedStickerCreator = preferences.getBoolean("minimizedStickerCreator", false);
+            miniSenderAvatar = preferences.getBoolean("miniSenderAvatar", false);
             newMarkdownParser = preferences.getBoolean("newMarkdownParser", true);
             openArchiveOnPull = preferences.getBoolean("openArchiveOnPull", false);
             predictiveBackAnimation = preferences.getBoolean("predictiveBackAnimation", true);
@@ -255,12 +260,6 @@ public class NekoConfig {
             LensHelper.checkLensSupportAsync();
             preferences.registerOnSharedPreferenceChangeListener(listener);
 
-            if (!configLoaded) {
-                var map = new HashMap<String, String>();
-                map.put("buildType", BuildConfig.BUILD_TYPE);
-                map.put("mcc", String.valueOf(userMcc));
-                AnalyticsHelper.trackEvent("load_config", map);
-            }
             configLoaded = true;
         }
     }
@@ -351,6 +350,9 @@ public class NekoConfig {
         if (preferences.contains("forceFontWeightFallback")) {
             object.addProperty("forceFontWeightFallback", preferences.getBoolean("forceFontWeightFallback", false));
         }
+        if (preferences.contains("forceHttpStreaming")) {
+            object.addProperty("forceHttpStreaming", preferences.getBoolean("forceHttpStreaming", false));
+        }
         if (preferences.contains("formatTimeWithSeconds")) {
             object.addProperty("formatTimeWithSeconds", preferences.getBoolean("formatTimeWithSeconds", false));
         }
@@ -384,6 +386,9 @@ public class NekoConfig {
         if (preferences.contains("keepFormatting")) {
             object.addProperty("keepFormatting", preferences.getBoolean("keepFormatting", true));
         }
+        if (preferences.contains("localCustomEmoji")) {
+            object.addProperty("localCustomEmoji", preferences.getBoolean("localCustomEmoji", false));
+        }
         if (preferences.contains("mapDriftingFix")) {
             object.addProperty("mapDriftingFix", preferences.getBoolean("mapDriftingFix", false));
         }
@@ -395,6 +400,9 @@ public class NekoConfig {
         }
         if (preferences.contains("minimizedStickerCreator")) {
             object.addProperty("minimizedStickerCreator", preferences.getBoolean("minimizedStickerCreator", false));
+        }
+        if (preferences.contains("miniSenderAvatar")) {
+            object.addProperty("miniSenderAvatar", preferences.getBoolean("miniSenderAvatar", false));
         }
         if (preferences.contains("newMarkdownParser")) {
             object.addProperty("newMarkdownParser", preferences.getBoolean("newMarkdownParser", true));
@@ -602,6 +610,9 @@ public class NekoConfig {
         if (object.has("forceFontWeightFallback")) {
             editor.putBoolean("forceFontWeightFallback", object.get("forceFontWeightFallback").getAsBoolean());
         }
+        if (object.has("forceHttpStreaming")) {
+            editor.putBoolean("forceHttpStreaming", object.get("forceHttpStreaming").getAsBoolean());
+        }
         if (object.has("formatTimeWithSeconds")) {
             editor.putBoolean("formatTimeWithSeconds", object.get("formatTimeWithSeconds").getAsBoolean());
         }
@@ -635,6 +646,9 @@ public class NekoConfig {
         if (object.has("keepFormatting")) {
             editor.putBoolean("keepFormatting", object.get("keepFormatting").getAsBoolean());
         }
+        if (object.has("localCustomEmoji")) {
+            editor.putBoolean("localCustomEmoji", object.get("localCustomEmoji").getAsBoolean());
+        }
         if (object.has("mapDriftingFix")) {
             editor.putBoolean("mapDriftingFix", object.get("mapDriftingFix").getAsBoolean());
         }
@@ -646,6 +660,9 @@ public class NekoConfig {
         }
         if (object.has("minimizedStickerCreator")) {
             editor.putBoolean("minimizedStickerCreator", object.get("minimizedStickerCreator").getAsBoolean());
+        }
+        if (object.has("miniSenderAvatar")) {
+            editor.putBoolean("miniSenderAvatar", object.get("miniSenderAvatar").getAsBoolean());
         }
         if (object.has("newMarkdownParser")) {
             editor.putBoolean("newMarkdownParser", object.get("newMarkdownParser").getAsBoolean());
@@ -903,6 +920,11 @@ public class NekoConfig {
         preferences.edit().putBoolean("forceFontWeightFallback", forceFontWeightFallback).apply();
     }
 
+    public static void setForceHttpStreaming(boolean value) {
+        forceHttpStreaming = value;
+        preferences.edit().putBoolean("forceHttpStreaming", value).apply();
+    }
+
     public static void toggleFormatTimeWithSeconds() {
         formatTimeWithSeconds = !formatTimeWithSeconds;
         preferences.edit().putBoolean("formatTimeWithSeconds", formatTimeWithSeconds).apply();
@@ -963,6 +985,11 @@ public class NekoConfig {
         preferences.edit().putBoolean("keepFormatting", keepFormatting).apply();
     }
 
+    public static void toggleLocalCustomEmoji() {
+        localCustomEmoji = !localCustomEmoji;
+        preferences.edit().putBoolean("localCustomEmoji", localCustomEmoji).apply();
+    }
+
     public static void toggleMapDriftingFix() {
         mapDriftingFix = !mapDriftingFix;
         preferences.edit().putBoolean("mapDriftingFix", mapDriftingFix).apply();
@@ -981,6 +1008,11 @@ public class NekoConfig {
     public static void toggleMinimizedStickerCreator() {
         minimizedStickerCreator = !minimizedStickerCreator;
         preferences.edit().putBoolean("minimizedStickerCreator", minimizedStickerCreator).apply();
+    }
+
+    public static void toggleMiniSenderAvatar() {
+        miniSenderAvatar = !miniSenderAvatar;
+        preferences.edit().putBoolean("miniSenderAvatar", miniSenderAvatar).apply();
     }
 
     public static void setNewMarkdownParser(boolean value) {
