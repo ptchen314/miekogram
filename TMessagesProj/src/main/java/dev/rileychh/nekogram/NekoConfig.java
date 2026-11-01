@@ -476,6 +476,9 @@ public class NekoConfig {
         if (preferences.contains("silenceNonContacts")) {
             object.addProperty("silenceNonContacts", preferences.getBoolean("silenceNonContacts", false));
         }
+        if (preferences.contains("groupNotifications")) {
+            object.addProperty("groupNotifications", preferences.getBoolean("groupNotifications", true));
+        }
         if (preferences.contains("strokeOnViews")) {
             object.addProperty("strokeOnViews", preferences.getBoolean("strokeOnViews", true));
         }
@@ -735,6 +738,9 @@ public class NekoConfig {
         }
         if (object.has("silenceNonContacts")) {
             editor.putBoolean("silenceNonContacts", object.get("silenceNonContacts").getAsBoolean());
+        }
+        if (object.has("groupNotifications")) {
+            editor.putBoolean("groupNotifications", object.get("groupNotifications").getAsBoolean());
         }
         if (object.has("strokeOnViews")) {
             editor.putBoolean("strokeOnViews", object.get("strokeOnViews").getAsBoolean());
