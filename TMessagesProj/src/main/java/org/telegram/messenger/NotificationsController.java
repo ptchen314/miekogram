@@ -5774,7 +5774,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentIntent(contentIntent)
                     .extend(wearableExtender)
                     .setSortKey(String.valueOf(Long.MAX_VALUE - date))
-                    .setOnlyAlertOnce(isSilent || dialogId != lastDialogId || topicId != lastTopicId)
+                    .setOnlyAlertOnce(settings == null || settings.isSilent || dialogId != lastDialogId || topicId != lastTopicId)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE);
 
             try {

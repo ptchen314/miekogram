@@ -279,6 +279,8 @@
     <string name="CloudConfigLastSyncDate">上次同步：%1$s</string>
     <string name="CloudConfigCloudDate">雲端：%1$s</string>
     <string name="CloudConfigSyncDateNever">絕不</string>
+    <string name="CloudConfigSync">同步至雲端</string>
+    <string name="CloudConfigRestore">從雲端還原</string>
     <string name="CloudConfigSyncShort">同步</string>
     <string name="CloudConfigRestoreShort">恢復</string>
     <string name="CloudConfigSyncing">正在同步...</string>

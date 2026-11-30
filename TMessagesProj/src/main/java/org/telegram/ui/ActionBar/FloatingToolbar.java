@@ -1399,7 +1399,7 @@ public final class FloatingToolbar {
 
             public View getView(MenuItem menuItem, int minimumWidth, View convertView) {
                 if (convertView != null) {
-                    updateMenuItemButton(convertView, menuItem, mIconTextSpacing, premiumLockClickListener != null);
+                    updateMenuItemButton(convertView, menuItem, true, premiumLockClickListener != null);
                 } else {
                     convertView = createMenuButton(menuItem);
                 }
@@ -1408,7 +1408,7 @@ public final class FloatingToolbar {
             }
 
             public int calculateWidth(MenuItem menuItem) {
-                updateMenuItemButton(mCalculator, menuItem, mIconTextSpacing, premiumLockClickListener != null);
+                updateMenuItemButton(mCalculator, menuItem, true, premiumLockClickListener != null);
                 mCalculator.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
                 return mCalculator.getMeasuredWidth();
             }
@@ -1427,7 +1427,8 @@ public final class FloatingToolbar {
         menuItemButton.setOrientation(LinearLayout.HORIZONTAL);
         menuItemButton.setMinimumWidth(dp(48));
         menuItemButton.setMinimumHeight(dp(overflow ? 42 : 48));
-        menuItemButton.setPaddingRelative(dp(16), 0, dp(16), 0);
+        int horizontalPadding = dp(!overflow && menuItem != null && getMenuItemIcon(menuItem.getItemId()) != 0 ? 14 : 16);
+        menuItemButton.setPaddingRelative(horizontalPadding, 0, horizontalPadding, 0);
 
         TextView textView = new TextView(context);
         textView.setGravity(Gravity.CENTER);
@@ -1478,31 +1479,58 @@ public final class FloatingToolbar {
         menuItemButton.addView(lockView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0, 0, 12, 0, 0, 0));
 
         if (menuItem != null) {
-            updateMenuItemButton(menuItemButton, menuItem, iconTextSpacing, premiumLockClickListener != null);
+            updateMenuItemButton(menuItemButton, menuItem, overflow, premiumLockClickListener != null);
         }
         return menuItemButton;
     }
 
-    private static void updateMenuItemButton(View menuItemButton, MenuItem menuItem, int iconTextSpacing, boolean containsPremium) {
+    private static int getMenuItemIcon(int id) {
+        if (id == android.R.id.undo) return R.drawable.selection_undo;
+        if (id == android.R.id.cut) return R.drawable.selection_cut;
+        if (id == android.R.id.copy) return R.drawable.selection_copy;
+        if (id == android.R.id.paste) return R.drawable.selection_paste;
+        if (id == R.id.menu_quote) return R.drawable.selection_quote;
+        if (id == R.id.menu_spoiler) return R.drawable.selection_spoiler;
+        if (id == R.id.menu_bold) return R.drawable.selection_bold;
+        if (id == R.id.menu_italic) return R.drawable.selection_italic;
+        if (id == R.id.menu_mono) return R.drawable.selection_mono;
+        if (id == R.id.menu_code) return R.drawable.selection_code;
+        if (id == R.id.menu_strike) return R.drawable.selection_strike;
+        if (id == R.id.menu_underline) return R.drawable.selection_underline;
+        if (id == R.id.menu_regular) return R.drawable.selection_regular;
+        if (id == R.id.menu_link) return R.drawable.selection_link;
+        if (id == R.id.menu_mention) return R.drawable.selection_mention;
+        if (id == R.id.menu_date) return R.drawable.selection_date;
+        return 0;
+    }
+
+    private void updateMenuItemButton(View menuItemButton, MenuItem menuItem, boolean overflow, boolean containsPremium) {
         ViewGroup viewGroup = (ViewGroup) menuItemButton;
         final TextView buttonText = (TextView) viewGroup.getChildAt(0);
         buttonText.setEllipsize(null);
+        int icon = overflow ? 0 : getMenuItemIcon(menuItem.getItemId());
+        Drawable drawable = icon == 0 ? null : menuItemButton.getContext().getDrawable(icon);
+        if (drawable != null) {
+            drawable.setBounds(0, 0, dp(20), dp(20));
+            if (currentStyle == STYLE_BLACK) {
+                drawable.setColorFilter(new PorterDuffColorFilter(buttonText.getCurrentTextColor(), PorterDuff.Mode.SRC_IN));
+            } else {
+                int colorKey = currentStyle == STYLE_DIALOG ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText;
+                ThemeBind.drawableColorFilter(buttonText, drawable, colorKey, resourcesProvider, PorterDuff.Mode.SRC_IN);
+            }
+        }
+        buttonText.setCompoundDrawablesRelative(drawable, null, null, null);
+        menuItemButton.setContentDescription(menuItem.getTitle());
         if (TextUtils.isEmpty(menuItem.getTitle())) {
             buttonText.setVisibility(View.GONE);
         } else {
             buttonText.setVisibility(View.VISIBLE);
-            buttonText.setText(menuItem.getTitle());
+            buttonText.setText(icon == 0 ? menuItem.getTitle() : "");
         }
         buttonText.setPaddingRelative(0, 0, 0, 0);
 
         final boolean premium = containsPremium && premiumOptions.contains(menuItem.getItemId());
         viewGroup.getChildAt(2).setVisibility(premium ? View.VISIBLE : View.GONE);
-        /*final CharSequence contentDescription = menuItem.getContentDescription(); TODO
-        if (TextUtils.isEmpty(contentDescription)) {
-            menuItemButton.setContentDescription(menuItem.getTitle());
-        } else {
-            menuItemButton.setContentDescription(contentDescription);
-        }*/
     }
 
     private ViewGroup createContentContainer(Context context) {
