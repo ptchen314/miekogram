@@ -84,7 +84,6 @@ public class NekoConfig {
     public static boolean autoTranslate = true;
     public static boolean bottomFilterTabs = false;
     public static boolean confirmAVMessage = false;
-    public static boolean disableAppBarShadow = false;
     public static boolean disableGreetingSticker = false;
     public static boolean disableInstantCamera = false;
     public static boolean disableJumpToNextChannel = false;
@@ -192,7 +191,6 @@ public class NekoConfig {
             autoTranslate = preferences.getBoolean("autoTranslate", true);
             bottomFilterTabs = preferences.getBoolean("bottomFilterTabs", false);
             confirmAVMessage = preferences.getBoolean("confirmAVMessage", false);
-            disableAppBarShadow = preferences.getBoolean("disableAppBarShadow", false);
             disableGreetingSticker = preferences.getBoolean("disableGreetingSticker", false);
             disableInstantCamera = preferences.getBoolean("disableInstantCamera", false);
             disableJumpToNextChannel = preferences.getBoolean("disableJumpToNextChannel", false);
@@ -322,9 +320,6 @@ public class NekoConfig {
         }
         if (preferences.contains("confirmAVMessage")) {
             object.addProperty("confirmAVMessage", preferences.getBoolean("confirmAVMessage", false));
-        }
-        if (preferences.contains("disableAppBarShadow")) {
-            object.addProperty("disableAppBarShadow", preferences.getBoolean("disableAppBarShadow", false));
         }
         if (preferences.contains("disableGreetingSticker")) {
             object.addProperty("disableGreetingSticker", preferences.getBoolean("disableGreetingSticker", false));
@@ -585,9 +580,6 @@ public class NekoConfig {
         }
         if (object.has("confirmAVMessage")) {
             editor.putBoolean("confirmAVMessage", object.get("confirmAVMessage").getAsBoolean());
-        }
-        if (object.has("disableAppBarShadow")) {
-            editor.putBoolean("disableAppBarShadow", object.get("disableAppBarShadow").getAsBoolean());
         }
         if (object.has("disableGreetingSticker")) {
             editor.putBoolean("disableGreetingSticker", object.get("disableGreetingSticker").getAsBoolean());
@@ -879,11 +871,6 @@ public class NekoConfig {
     public static void toggleConfirmAVMessage() {
         confirmAVMessage = !confirmAVMessage;
         preferences.edit().putBoolean("confirmAVMessage", confirmAVMessage).apply();
-    }
-
-    public static void toggleDisableAppBarShadow() {
-        disableAppBarShadow = !disableAppBarShadow;
-        preferences.edit().putBoolean("disableAppBarShadow", disableAppBarShadow).apply();
     }
 
     public static void toggleDisableGreetingSticker() {
