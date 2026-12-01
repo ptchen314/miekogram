@@ -6,3 +6,4 @@
 - After verification and when requested, commit the patches and fast-forward local `main`. Do not push or publish without explicit approval.
 - Download the final arm64-v8a and universal APKs to the user's Downloads folder and verify their hashes against the build host.
 - Draft a Traditional Chinese changelog in the user's Downloads folder, following the release channel at `https://t.me/c/3929754594`. Separate Telegram, Nekogram, and Miekogram notes: include Telegram notes only for a new official blog post; use `https://t.me/NekoUpdates` and source changes for user-facing Nekogram notes. Do not attribute inherited Telegram changes to Nekogram.
+- Write changelog notes in plain, user-facing language: describe changes only, not unchanged behavior or technical implementation details. Keep the Miekogram section limited to new custom changes; omit follow-up maintenance to existing features, such as sync translations.
