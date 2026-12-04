@@ -68,7 +68,7 @@ class ChatMessageAudio {
                     cell.backgroundWidth = cell.reactionsLayoutInBubble.width;
                 }
                 int timeMore = cell.getTimeMore(messageObject);
-                if (cell.reactionsLayoutInBubble.lastLineX + timeMore >= cell.backgroundWidth) {
+                if (!cell.isCompactTimeInName() && cell.reactionsLayoutInBubble.lastLineX + timeMore >= cell.backgroundWidth) {
                     cell.reactionsLayoutInBubble.totalHeight += dp(12);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(12);
                 }

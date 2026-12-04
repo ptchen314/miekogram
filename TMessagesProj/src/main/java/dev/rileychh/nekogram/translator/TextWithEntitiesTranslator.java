@@ -20,7 +20,6 @@ import app.nekogram.translator.TranSmartTranslator;
 import app.nekogram.translator.YandexTranslator;
 import app.nekogram.translator.YouDaoTranslator;
 import okhttp3.OkHttpClient;
-import dev.rileychh.nekogram.NekoConfig;
 import dev.rileychh.nekogram.helpers.CronetHelper;
 import dev.rileychh.nekogram.translator.deepl.DeepLOAuth;
 import dev.rileychh.nekogram.translator.html.TranslationEntities;
@@ -79,7 +78,7 @@ public class TextWithEntitiesTranslator implements Translator.ITranslator {
         if (isDeepL) {
             DeepLOAuth.configureAccessToken();
         }
-        if (supportHTML && NekoConfig.keepFormatting) {
+        if (supportHTML) {
             var format = isGoogle ? TranslationEntities.Format.BARE : TranslationEntities.Format.ID;
             var html = TranslationEntities.encode(query, format);
             var result = translator.translateSync(html, null, tl);
