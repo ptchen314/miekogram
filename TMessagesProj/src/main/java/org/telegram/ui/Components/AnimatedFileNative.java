@@ -6,6 +6,8 @@ import android.os.Trace;
 
 import org.telegram.messenger.AnimatedFileDrawableStream;
 import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.video.VideoCodecSupport;
+import org.telegram.ui.Components.voip.AnimatedFileInfo;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -186,6 +188,9 @@ public class AnimatedFileNative {
         Trace.beginSection("AnimatedFileNative#getVideoInfo");
         try {
             nGetVideoInfo(src, params, fileOffset);
+            if (params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_VIDEO_CODEC] == AnimatedFileInfo.VIDEO_CODEC_AV1) {
+                params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_VIDEO_CODEC] = VideoCodecSupport.canEditAv1(src, fileOffset) ? 1 : 0;
+            }
         } finally {
             Trace.endSection();
         }

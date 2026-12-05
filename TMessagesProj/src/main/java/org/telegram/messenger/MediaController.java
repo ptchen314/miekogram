@@ -90,6 +90,7 @@ import org.telegram.messenger.chromecast.ChromecastFileServer;
 import org.telegram.messenger.chromecast.ChromecastMedia;
 import org.telegram.messenger.chromecast.ChromecastMediaVariations;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
+import org.telegram.messenger.video.VideoCodecSupport;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.InputSerializedData;
@@ -6789,9 +6790,19 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public static boolean isH264Video(String videoPath) {
+        return isH264Video(videoPath, 0);
+    }
+
+    public static boolean isH264Video(String videoPath, long videoOffset) {
         MediaExtractor extractor = new MediaExtractor();
         try {
-            extractor.setDataSource(videoPath);
+            if (videoOffset > 0) {
+                try (FileInputStream input = new FileInputStream(videoPath)) {
+                    extractor.setDataSource(input.getFD(), videoOffset, input.getChannel().size() - videoOffset);
+                }
+            } else {
+                extractor.setDataSource(videoPath);
+            }
             int videoIndex = MediaController.findTrack(extractor, false);
             return videoIndex >= 0 && extractor.getTrackFormat(videoIndex).getString(MediaFormat.KEY_MIME).equals(MediaController.VIDEO_MIME_TYPE);
         } catch (Exception e) {
@@ -7071,33 +7082,27 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     /**
      * Some encoders(e.g. OMX.Exynos) can forcibly raise bitrate during encoder initialization.
      */
-    public static int extractRealEncoderBitrate(int width, int height, int bitrate, boolean tryHevc) {
-        String cacheKey = width + "" + height + "" + bitrate;
+    public static int extractRealEncoderBitrate(int width, int height, VideoCodecSupport.EncodingPlan plan) {
+        String cacheKey = plan.mime + "|" + plan.encoderName + "|" + width + "|" + height + "|" + plan.frameRate + "|" + plan.bitrate;
         Integer cachedBitrate = cachedEncoderBitrates.get(cacheKey);
         if (cachedBitrate != null) return cachedBitrate;
+        MediaCodec encoder = null;
         try {
-            MediaCodec encoder = null;
-            if (tryHevc) {
-                try {
-                    encoder = MediaCodec.createEncoderByType("video/hevc");
-                } catch (Exception ignore) {}
-            }
-            if (encoder == null) {
-                encoder = MediaCodec.createEncoderByType(MediaController.VIDEO_MIME_TYPE);
-            }
-            MediaFormat outputFormat = MediaFormat.createVideoFormat(MediaController.VIDEO_MIME_TYPE, width, height);
-            outputFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            outputFormat.setInteger("max-bitrate", bitrate);
-            outputFormat.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-            outputFormat.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
-            outputFormat.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-            encoder.configure(outputFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            int encoderBitrate = (int) (encoder.getOutputFormat().getInteger(MediaFormat.KEY_BIT_RATE));
+            encoder = plan.encoderName == null ? MediaCodec.createEncoderByType(plan.mime) : MediaCodec.createByCodecName(plan.encoderName);
+            encoder.configure(plan.createFormat(width, height), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            int encoderBitrate = encoder.getOutputFormat().getInteger(MediaFormat.KEY_BIT_RATE);
             cachedEncoderBitrates.put(cacheKey, encoderBitrate);
-            encoder.release();
             return encoderBitrate;
         } catch (Exception e) {
-            return bitrate;
+            return plan.bitrate;
+        } finally {
+            if (encoder != null) {
+                try {
+                    encoder.release();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
         }
     }
 

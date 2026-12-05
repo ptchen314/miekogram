@@ -6,6 +6,7 @@ public class AnimatedFileInfo {
     }
 
     public final static int PARAM_NUM_SUPPORTED_VIDEO_CODEC = 0;
+    public final static int VIDEO_CODEC_AV1 = 2;
     public final static int PARAM_NUM_WIDTH = 1;
     public final static int PARAM_NUM_HEIGHT = 2;
     public final static int PARAM_NUM_BITRATE = 3;

@@ -40,6 +40,8 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Locale;
 
+import dev.rileychh.nekogram.NekoConfig;
+
 public class VideoEditedInfo {
 
     public long startTime;
@@ -56,6 +58,7 @@ public class VideoEditedInfo {
     public int resultHeight;
     public int bitrate;
     public int framerate = 24;
+    public int videoOutputCodec = NekoConfig.videoOutputCodec;
     public String originalPath;
     public long videoOffset;
     public long estimatedSize;
@@ -444,7 +447,7 @@ public class VideoEditedInfo {
 
     public String getString() {
         String filters;
-        if (avatarStartTime != -1 || filterState != null || paintPath != null || blurPath != null || mediaEntities != null && !mediaEntities.isEmpty() || cropState != null) {
+        if (videoOutputCodec != NekoConfig.VIDEO_OUTPUT_H264 || avatarStartTime != -1 || filterState != null || paintPath != null || blurPath != null || mediaEntities != null && !mediaEntities.isEmpty() || cropState != null) {
             int len = 10;
             if (filterState != null) {
                 len += 160;
@@ -464,7 +467,7 @@ public class VideoEditedInfo {
                 blurPathBytes = null;
             }
             SerializedData serializedData = new SerializedData(len);
-            serializedData.writeInt32(11);
+            serializedData.writeInt32(12);
             serializedData.writeInt64(avatarStartTime);
             serializedData.writeInt32(originalBitrate);
             if (filterState != null) {
@@ -566,6 +569,7 @@ public class VideoEditedInfo {
             } else {
                 serializedData.writeInt32(TLRPC.TL_null.constructor);
             }
+            serializedData.writeInt32(videoOutputCodec);
             filters = Utilities.bytesToHex(serializedData.toByteArray());
             serializedData.cleanup();
         } else {
@@ -578,6 +582,7 @@ public class VideoEditedInfo {
         if (string.length() < 6) {
             return false;
         }
+        videoOutputCodec = NekoConfig.VIDEO_OUTPUT_H264;
         try {
             String[] args = string.split("_");
             if (args.length >= 12) {
@@ -714,6 +719,9 @@ public class VideoEditedInfo {
                                     collageParts.add(part);
                                 }
                             }
+                        }
+                        if (version >= 12) {
+                            videoOutputCodec = serializedData.readInt32(false);
                         }
                         serializedData.cleanup();
                     }

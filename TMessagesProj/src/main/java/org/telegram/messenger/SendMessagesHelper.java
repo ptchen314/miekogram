@@ -61,6 +61,7 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.RequestDelegate;
+import org.telegram.messenger.video.VideoCodecSupport;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -11302,6 +11303,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     originalPath += "_" + videoEditedInfo.resultWidth;
                                 }
                                 startTime = videoEditedInfo.startTime >= 0 ? videoEditedInfo.startTime : 0;
+                                originalPath += getVideoEncodingCacheSuffix(videoEditedInfo);
                             }
                             TLRPC.TL_document document = null;
                             String parentObject = null;
@@ -12006,6 +12008,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return bitmap;
     }
 
+    private static String getVideoEncodingCacheSuffix(VideoEditedInfo info) {
+        if (!VideoCodecSupport.isChatVideoEncoding(info)) {
+            return "";
+        }
+        VideoCodecSupport.EncodingPlan plan = VideoCodecSupport.getVideoEncodingPlan(info);
+        return "_chatcodec3_" + info.videoOutputCodec + "_" + plan.mime + "_" + plan.encoderName + "_" + plan.bitrate + "_" + plan.frameRate;
+    }
+
     private static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset) {
         int[] params = new int[AnimatedFileInfo.PARAM_NUM_COUNT];
         AnimatedFileNative.getVideoInfo(videoPath, params, videoOffset);
@@ -12018,20 +12028,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         long originalSize = new File(videoPath).length();
-        int originalBitrate = MediaController.getVideoBitrate(videoPath);
-        if (originalBitrate == -1) {
+        VideoCodecSupport.SourceInfo sourceInfo = VideoCodecSupport.readSourceInfo(videoPath, videoOffset);
+        int originalBitrate = sourceInfo != null ? sourceInfo.videoBitrate : MediaController.getVideoBitrate(videoPath);
+        if (originalBitrate <= 0) {
             originalBitrate = params[AnimatedFileInfo.PARAM_NUM_BITRATE];
         }
         int bitrate = originalBitrate;
         float videoDuration = params[AnimatedFileInfo.PARAM_NUM_DURATION];
         long videoFramesSize = params[AnimatedFileInfo.PARAM_NUM_VIDEO_FRAME_SIZE];
-        long audioFramesSize = params[AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE];
+        long audioFramesSize = sourceInfo != null ? sourceInfo.audioBytes : params[AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE];
         int videoFramerate = params[AnimatedFileInfo.PARAM_NUM_FRAMERATE];
 
         VideoEditedInfo videoEditedInfo = new VideoEditedInfo();
         videoEditedInfo.startTime = -1;
         videoEditedInfo.endTime = -1;
         videoEditedInfo.bitrate = bitrate;
+        videoEditedInfo.originalBitrate = originalBitrate;
         videoEditedInfo.originalPath = videoPath;
         videoEditedInfo.videoOffset = videoOffset;
         videoEditedInfo.framerate = videoFramerate;
@@ -12101,15 +12113,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             );
         }
 
+        videoEditedInfo.bitrate = bitrate;
         if (!needCompress) {
             videoEditedInfo.resultWidth = videoEditedInfo.originalWidth;
             videoEditedInfo.resultHeight = videoEditedInfo.originalHeight;
-            videoEditedInfo.bitrate = bitrate;
-            videoEditedInfo.estimatedSize = originalSize;
+        }
+        boolean isH264Video = sourceInfo != null ? MediaController.VIDEO_MIME_TYPE.equals(sourceInfo.mime) : MediaController.isH264Video(videoPath, videoOffset);
+        if (VideoCodecSupport.isChatVideoEncoding(videoEditedInfo, isH264Video)) {
+            videoEditedInfo.estimatedSize = VideoCodecSupport.estimateVideoSize(videoEditedInfo, (long) videoDuration, audioFramesSize, sourceInfo);
         } else {
-            videoEditedInfo.bitrate = bitrate;
-            int encoderBitrate = MediaController.extractRealEncoderBitrate(videoEditedInfo.resultWidth, videoEditedInfo.resultHeight, bitrate, false);
-            videoEditedInfo.estimatedSize = (long) (audioFramesSize + videoDuration / 1000.0f * encoderBitrate / 8);
+            videoEditedInfo.estimatedSize = originalSize;
         }
 
         if (videoEditedInfo.estimatedSize == 0) {
@@ -12155,6 +12168,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             originalPath += "_" + videoEditedInfo.resultWidth;
                         }
                     }
+                    originalPath += getVideoEncodingCacheSuffix(videoEditedInfo);
                     startTime = videoEditedInfo.startTime >= 0 ? videoEditedInfo.startTime : 0;
                 }
                 TLRPC.TL_document document = null;

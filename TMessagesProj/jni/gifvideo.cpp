@@ -450,6 +450,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_ui_Components_AnimatedFileNa
     if (dataArr != nullptr) {
         //https://developer.android.com/guide/topics/media/media-formats
         dataArr[PARAM_NUM_SUPPORTED_VIDEO_CODEC] =
+                info->video_stream->codecpar->codec_id == AV_CODEC_ID_AV1 ? 2 :
                 info->video_stream->codecpar->codec_id == AV_CODEC_ID_H264 ||
                 info->video_stream->codecpar->codec_id == AV_CODEC_ID_H263 ||
                 info->video_stream->codecpar->codec_id == AV_CODEC_ID_MPEG4 ||

@@ -62,6 +62,11 @@ public class NekoConfig {
     public static final int CAMERA_ASK = 2;
     public static final int CAMERA_LAST = 3;
 
+    public static final int VIDEO_OUTPUT_H264 = 0;
+    public static final int VIDEO_OUTPUT_HEVC = 1;
+    public static final int VIDEO_OUTPUT_AV1 = 2;
+    public static final int VIDEO_OUTPUT_AUTO = 3;
+
     private static final Object sync = new Object();
 
     public static int cameraInVideoMessages = CAMERA_LAST;
@@ -75,6 +80,7 @@ public class NekoConfig {
     public static int tabsTitleType = TITLE_TYPE_MIX;
     public static int transcribeProvider = TRANSCRIBE_PREMIUM;
     public static int transType = TRANS_TYPE_NEKO;
+    public static int videoOutputCodec = VIDEO_OUTPUT_AUTO;
 
     public static float stickerSize = 14.0f;
 
@@ -185,6 +191,7 @@ public class NekoConfig {
             tabsTitleType = preferences.getInt("tabsTitleType2", TITLE_TYPE_MIX);
             transcribeProvider = preferences.getInt("transcribeProvider", TRANSCRIBE_PREMIUM);
             transType = preferences.getInt("transType", TRANS_TYPE_NEKO);
+            videoOutputCodec = preferences.getInt("videoOutputCodec", VIDEO_OUTPUT_AUTO);
             stickerSize = preferences.getFloat("stickerSize", 14.0f);
             accentAsNotificationColor = preferences.getBoolean("accentAsNotificationColor", false);
             askBeforeCall = preferences.getBoolean("askBeforeCall", true);
@@ -299,6 +306,9 @@ public class NekoConfig {
         }
         if (preferences.contains("transType")) {
             object.addProperty("transType", preferences.getInt("transType", TRANS_TYPE_NEKO));
+        }
+        if (preferences.contains("videoOutputCodec")) {
+            object.addProperty("videoOutputCodec", preferences.getInt("videoOutputCodec", VIDEO_OUTPUT_AUTO));
         }
         if (preferences.contains("stickerSize")) {
             object.addProperty("stickerSize", preferences.getFloat("stickerSize", 14.0f));
@@ -562,6 +572,9 @@ public class NekoConfig {
         }
         if (object.has("transType")) {
             editor.putInt("transType", object.get("transType").getAsInt());
+        }
+        if (object.has("videoOutputCodec")) {
+            editor.putInt("videoOutputCodec", object.get("videoOutputCodec").getAsInt());
         }
         if (object.has("stickerSize")) {
             editor.putFloat("stickerSize", object.get("stickerSize").getAsFloat());
@@ -840,6 +853,11 @@ public class NekoConfig {
     public static void setTransType(int value) {
         transType = value;
         preferences.edit().putInt("transType", value).apply();
+    }
+
+    public static void setVideoOutputCodec(int value) {
+        videoOutputCodec = value;
+        preferences.edit().putInt("videoOutputCodec", value).apply();
     }
 
     public static void setStickerSize(float value) {

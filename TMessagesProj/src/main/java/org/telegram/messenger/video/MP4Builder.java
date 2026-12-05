@@ -72,13 +72,13 @@ public class MP4Builder {
     private boolean wasFirstVideoFrame;
     private boolean allowSyncFiles = true;
 
-    public MP4Builder createMovie(Mp4Movie mp4Movie, boolean split, boolean hevc) throws Exception {
+    public MP4Builder createMovie(Mp4Movie mp4Movie, boolean split, String videoMime) throws Exception {
         currentMp4Movie = mp4Movie;
 
         fos = new FileOutputStream(mp4Movie.getCacheFile());
         fc = fos.getChannel();
 
-        FileTypeBox fileTypeBox = createFileTypeBox(hevc);
+        FileTypeBox fileTypeBox = createFileTypeBox(videoMime);
         fileTypeBox.getBox(fc);
         dataOffset += fileTypeBox.getSize();
         wroteSinceLastMdat += dataOffset;
@@ -105,6 +105,9 @@ public class MP4Builder {
     }
 
     public long writeSampleData(int trackIndex, ByteBuffer byteBuf, MediaCodec.BufferInfo bufferInfo, boolean writeLength) throws Exception {
+        if (currentMp4Movie.getTracks().get(trackIndex).isAv1()) {
+            writeLength = false;
+        }
         if (writeNewMdat) {
             mdat.setContentSize(0);
             mdat.getBox(fc);
@@ -157,18 +160,22 @@ public class MP4Builder {
 
         currentMp4Movie.addSample(trackIndex, dataOffset, bufferInfo);
 
+        byteBuf.limit(bufferInfo.offset + bufferInfo.size);
         if (writeLength) {
             sizeBuffer.position(0);
             sizeBuffer.putInt(bufferInfo.size - 4);
             sizeBuffer.position(0);
-            fc.write(sizeBuffer);
+            while (sizeBuffer.hasRemaining()) {
+                fc.write(sizeBuffer);
+            }
 
             byteBuf.position(bufferInfo.offset + 4);
         } else {
             byteBuf.position(bufferInfo.offset);
         }
-        byteBuf.limit(bufferInfo.offset + bufferInfo.size);
-        fc.write(byteBuf);
+        while (byteBuf.hasRemaining()) {
+            fc.write(byteBuf);
+        }
 
         dataOffset += bufferInfo.size;
 
@@ -256,11 +263,11 @@ public class MP4Builder {
     }
 
 
-    protected FileTypeBox createFileTypeBox(boolean hevc) {
+    protected FileTypeBox createFileTypeBox(String videoMime) {
         LinkedList<String> minorBrands = new LinkedList<>();
         minorBrands.add("isom");
         minorBrands.add("iso2");
-        minorBrands.add(hevc ? "hvc1" : "avc1");
+        minorBrands.add("video/av01".equals(videoMime) ? "av01" : "video/hevc".equals(videoMime) ? "hvc1" : "avc1");
         minorBrands.add("mp41");
         return new FileTypeBox("isom", 512, minorBrands);
     }

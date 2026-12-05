@@ -20,9 +20,11 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.video.VideoCodecSupport;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Cells.RadioButtonCell;
 import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextCheckbox2Cell;
@@ -78,6 +80,7 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
     private final int autoPauseVideoRow = rowId++;
     private final int preferOriginalQualityRow = rowId++;
     private final int cameraInVideoMessagesRow = rowId++;
+    private final int videoOutputCodecRow = rowId++;
 
     private final int messageMenuRow = 100;
 
@@ -157,6 +160,12 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
             case NekoConfig.CAMERA_FRONT -> LocaleController.getString(R.string.FrontCamera);
             default -> LocaleController.getString(R.string.LastUsedCamera);
         }).slug("cameraInVideoMessages"));
+        items.add(TextSettingsCellFactory.of(videoOutputCodecRow, LocaleController.getString(R.string.VideoOutputCodec), switch (NekoConfig.videoOutputCodec) {
+            case NekoConfig.VIDEO_OUTPUT_AUTO -> LocaleController.getString(R.string.VideoOutputCodecAuto);
+            case NekoConfig.VIDEO_OUTPUT_HEVC -> LocaleController.getString(R.string.VideoOutputCodecHEVC);
+            case NekoConfig.VIDEO_OUTPUT_AV1 -> LocaleController.getString(R.string.VideoOutputCodecAV1);
+            default -> LocaleController.getString(R.string.VideoOutputCodecH264);
+        }).slug("videoOutputCodec"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.MessageMenu)));
@@ -188,6 +197,50 @@ public class NekoChatSettingsActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(NekoConfig.hideKeyboardOnChatScroll);
             }
+        } else if (id == videoOutputCodecRow) {
+            ArrayList<String> arrayList = new ArrayList<>();
+            ArrayList<String> descriptions = new ArrayList<>();
+            ArrayList<Integer> types = new ArrayList<>();
+            arrayList.add(LocaleController.getString(R.string.VideoOutputCodecAuto));
+            descriptions.add(LocaleController.getString(R.string.VideoOutputCodecAutoAbout));
+            types.add(NekoConfig.VIDEO_OUTPUT_AUTO);
+            arrayList.add(LocaleController.getString(R.string.VideoOutputCodecH264));
+            descriptions.add(LocaleController.getString(R.string.VideoOutputCodecH264About));
+            types.add(NekoConfig.VIDEO_OUTPUT_H264);
+            if (VideoCodecSupport.hasHardwareEncoder("video/hevc")) {
+                arrayList.add(LocaleController.getString(R.string.VideoOutputCodecHEVC));
+                descriptions.add(LocaleController.getString(R.string.VideoOutputCodecHEVCAbout));
+                types.add(NekoConfig.VIDEO_OUTPUT_HEVC);
+            }
+            if (VideoCodecSupport.hasHardwareEncoder("video/av01")) {
+                arrayList.add(LocaleController.getString(R.string.VideoOutputCodecAV1));
+                descriptions.add(LocaleController.getString(R.string.VideoOutputCodecAV1About));
+                types.add(NekoConfig.VIDEO_OUTPUT_AV1);
+            }
+            var context = getParentActivity();
+            var builder = new AlertDialog.Builder(context, resourcesProvider);
+            builder.setTitle(LocaleController.getString(R.string.VideoOutputCodec));
+            var options = new LinearLayout(context);
+            options.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < types.size(); i++) {
+                int codec = types.get(i);
+                String label = arrayList.get(i);
+                var cell = new RadioButtonCell(context, true);
+                cell.setTextAndValue(label, descriptions.get(i), i < types.size() - 1, codec == NekoConfig.videoOutputCodec);
+                cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));
+                options.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                cell.setOnClickListener(v -> {
+                    if (NekoConfig.videoOutputCodec != codec) {
+                        NekoConfig.setVideoOutputCodec(codec);
+                    }
+                    item.textValue = label;
+                    listView.adapter.notifyItemChanged(position, PARTIAL);
+                    builder.getDismissRunnable().run();
+                });
+            }
+            builder.setView(options);
+            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            showDialog(builder.create());
         } else if (id == cameraInVideoMessagesRow) {
             ArrayList<String> arrayList = new ArrayList<>();
             ArrayList<Integer> types = new ArrayList<>();

@@ -84,6 +84,15 @@
     <string name="IdTypeBOTAPI">Bot API</string>
     <string name="AutoPauseVideo">Auto pause video</string>
     <string name="AutoPauseVideoAbout">When lock screen/switch to background.</string>
+    <string name="VideoOutputCodec">Video output codec</string>
+    <string name="VideoOutputCodecAuto">Auto (default)</string>
+    <string name="VideoOutputCodecH264">H.264</string>
+    <string name="VideoOutputCodecHEVC">HEVC (H.265)</string>
+    <string name="VideoOutputCodecAV1">AV1</string>
+    <string name="VideoOutputCodecAutoAbout">Choose a supported hardware encoder: AV1, then HEVC, then H.264.</string>
+    <string name="VideoOutputCodecH264About">Telegram’s default. Best playback compatibility.</string>
+    <string name="VideoOutputCodecHEVCAbout">20% lower video bitrate target than H.264. Requires compatible playback.</string>
+    <string name="VideoOutputCodecAV1About">30% lower video bitrate target than H.264. Requires compatible playback.</string>
     <string name="DisableProximityEvents">Disable proximity events</string>
     <string name="Page1Message2">Miekogram is an **unofficial** messaging app\nthat uses Telegram\'s API.</string>
     <string name="MapDriftingFix">Map drifting fix for Mainland China</string>

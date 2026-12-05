@@ -208,6 +208,7 @@ import org.telegram.messenger.video.OldVideoPlayerRewinder;
 import org.telegram.messenger.video.VideoAds;
 import org.telegram.messenger.video.VideoFramesRewinder;
 import org.telegram.messenger.video.VideoPlayerRewinder;
+import org.telegram.messenger.video.VideoCodecSupport;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -4599,7 +4600,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     requestingPreview = false;
                     photoProgressViews[0].setProgress(1f, true);
                     photoProgressViews[0].setBackgroundState(PROGRESS_PLAY, true, true);
-                    preparePlayer(null, Uri.fromFile(new File(finalPath)), false, true, editState.savedFilterState, false, 0);
+                    MediaController.SavedFilterState playbackFilter = messageObject.videoEditedInfo != null
+                            && messageObject.videoEditedInfo.filterState != null ? null : editState.savedFilterState;
+                    preparePlayer(null, Uri.fromFile(new File(finalPath)), false, true, playbackFilter, false, 0);
                 }
             }
         } else if (id == NotificationCenter.replaceMessagesObjects) {
@@ -10007,6 +10010,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoEditedInfo.originalWidth = originalWidth;
         videoEditedInfo.originalHeight = originalHeight;
         videoEditedInfo.bitrate = bitrate;
+        videoEditedInfo.originalBitrate = originalBitrate;
+        videoEditedInfo.videoOutputCodec = videoOutputCodec;
         videoEditedInfo.originalPath = currentPathObject;
         videoEditedInfo.videoOffset = currentPathVideoOffset;
         videoEditedInfo.estimatedSize = estimatedSize != 0 ? estimatedSize : 1;
@@ -10022,7 +10027,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoEditedInfo.mediaEntities = editState.mediaEntities != null && !editState.mediaEntities.isEmpty() ? editState.mediaEntities : null;
         }
 
-        if (sendPhotoType != SELECT_TYPE_AVATAR && !muteVideo && (compressItem.getTag() == null || (videoEditedInfo.resultWidth == originalWidth && videoEditedInfo.resultHeight == originalHeight))) {
+        if (bitrate == -2) {
+            videoEditedInfo.resultWidth = originalWidth;
+            videoEditedInfo.resultHeight = originalHeight;
+        } else if (sendPhotoType != SELECT_TYPE_AVATAR && !muteVideo && (compressItem.getTag() == null || (resultWidth == originalWidth && resultHeight == originalHeight))) {
             videoEditedInfo.resultWidth = originalWidth;
             videoEditedInfo.resultHeight = originalHeight;
             videoEditedInfo.bitrate = muteVideo ? -1 : originalBitrate;
@@ -10072,6 +10080,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoEditedInfo.originalBitrate = originalBitrate;
         }
         videoEditedInfo.muted = muteVideo || sendPhotoType == SELECT_TYPE_AVATAR;
+        if (sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER && VideoCodecSupport.isChatVideoEncoding(videoEditedInfo, isH264Video)) {
+            long audioSize = videoEditedInfo.muted || videoEditedInfo.bitrate == -1 ? 0 : (long) (audioFramesSize * ((double) estimatedDuration / videoDuration));
+            videoEditedInfo.estimatedSize = VideoCodecSupport.estimateVideoSize(videoEditedInfo, estimatedDuration, audioSize, videoSourceInfo);
+            videoEditedInfo.estimatedSize += videoEditedInfo.estimatedSize / (32 * 1024) * 16;
+            videoEditedInfo.estimatedSize = Math.max(1, videoEditedInfo.estimatedSize);
+        }
         return videoEditedInfo;
     }
 
@@ -21366,8 +21380,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private volatile int originalBitrate;
     private float videoDuration;
     private int videoFramerate;
+    private int videoOutputCodec;
     private volatile boolean videoConvertSupported;
     private volatile boolean isH264Video;
+    private VideoCodecSupport.SourceInfo videoSourceInfo;
     private long startTime;
     private long endTime;
     private float videoCutStart;
@@ -21693,6 +21709,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         } else {
             endTime = (long) (videoCutEnd * videoDuration) * 1000;
         }
+        if (sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER && bitrate != -2) {
+            VideoEditedInfo info = getCurrentVideoEditedInfo();
+            if (info != null) {
+                if (VideoCodecSupport.isChatVideoEncoding(info, isH264Video)) {
+                    estimatedSize = info.estimatedSize;
+                } else {
+                    calculateEstimatedVideoSize(false, muteVideo);
+                }
+                width = info.cropState != null && info.cropState.useMatrix == null ? info.cropState.transformWidth : info.resultWidth;
+                height = info.cropState != null && info.cropState.useMatrix == null ? info.cropState.transformHeight : info.resultHeight;
+                if (info.rotationValue == 90 || info.rotationValue == 270) {
+                    int temp = width;
+                    width = height;
+                    height = temp;
+                }
+            }
+        }
 
         String videoDimension = String.format("%dx%d", width, height);
         String videoTimeSize = String.format("%s, ~%s", AndroidUtilities.formatShortDuration((int) (estimatedDuration / 1000)), AndroidUtilities.formatFileSize(estimatedSize));
@@ -21712,7 +21745,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         loadInitialVideo = false;
         progressView.setVisibility(View.INVISIBLE);
         if (request == 1) {
-            if (resultHeight == originalHeight && resultWidth == originalWidth) {
+            boolean chatVideo = sendPhotoType != SELECT_TYPE_AVATAR && sendPhotoType != SELECT_TYPE_STICKER;
+            VideoEditedInfo previewInfo = chatVideo ? getCurrentVideoEditedInfo() : null;
+            boolean encodePreview = chatVideo ? VideoCodecSupport.isChatVideoEncoding(previewInfo, isH264Video) : resultHeight != originalHeight || resultWidth != originalWidth;
+            if (!encodePreview) {
                 tryStartRequestPreviewOnFinish = false;
                 photoProgressViews[0].setProgress(0,photoProgressViews[0].backgroundState == 0 || photoProgressViews[0].previousBackgroundState == 0);
                 photoProgressViews[0].setBackgroundState(PROGRESS_PLAY, false, true);
@@ -21733,17 +21769,18 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     message.dialog_id = currentDialogId;
                     videoPreviewMessageObject = new MessageObject(UserConfig.selectedAccount, message, false, false);
                     videoPreviewMessageObject.messageOwner.attachPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "video_preview.mp4").getAbsolutePath();
+                }
+                if (chatVideo) {
+                    videoPreviewMessageObject.videoEditedInfo = previewInfo;
+                } else if (videoPreviewMessageObject.videoEditedInfo == null) {
                     videoPreviewMessageObject.videoEditedInfo = new VideoEditedInfo();
                     videoPreviewMessageObject.videoEditedInfo.rotationValue = rotationValue;
                     videoPreviewMessageObject.videoEditedInfo.originalWidth = originalWidth;
                     videoPreviewMessageObject.videoEditedInfo.originalHeight = originalHeight;
                     videoPreviewMessageObject.videoEditedInfo.framerate = videoFramerate;
-                    if (currentPlayingVideoFile == null) {
-                        // TODO
-                        videoPreviewMessageObject.videoEditedInfo.originalPath = currentPlayingVideoFile.getPath();
-                    } else {
-                        videoPreviewMessageObject.videoEditedInfo.originalPath = currentPlayingVideoFile.getPath();
-                    }
+                    videoPreviewMessageObject.videoEditedInfo.originalBitrate = originalBitrate;
+                    videoPreviewMessageObject.videoEditedInfo.videoOutputCodec = NekoConfig.VIDEO_OUTPUT_H264;
+                    videoPreviewMessageObject.videoEditedInfo.originalPath = currentPlayingVideoFile.getPath();
                 }
                 long start = videoPreviewMessageObject.videoEditedInfo.startTime = startTime;
                 long end = videoPreviewMessageObject.videoEditedInfo.endTime = endTime;
@@ -21756,9 +21793,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (end - start > 5000000) {
                     videoPreviewMessageObject.videoEditedInfo.endTime = start + 5000000;
                 }
-                videoPreviewMessageObject.videoEditedInfo.bitrate = bitrate;
-                videoPreviewMessageObject.videoEditedInfo.resultWidth = resultWidth;
-                videoPreviewMessageObject.videoEditedInfo.resultHeight = resultHeight;
+                if (!chatVideo) {
+                    videoPreviewMessageObject.videoEditedInfo.bitrate = bitrate;
+                    videoPreviewMessageObject.videoEditedInfo.resultWidth = resultWidth;
+                    videoPreviewMessageObject.videoEditedInfo.resultHeight = resultHeight;
+                }
                 videoPreviewMessageObject.videoEditedInfo.needUpdateProgress = true;
                 videoPreviewMessageObject.videoEditedInfo.originalDuration = (long) (videoDuration * 1000);
 
@@ -21824,18 +21863,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return new Size(resultWidth, resultHeight);
     }
 
-    private void prepareRealEncoderBitrate() {
-        if (bitrate != 0 && sendPhotoType != SELECT_TYPE_AVATAR) {
-            Size resultSize = calculateResultVideoSize();
-            if (resultSize.getWidth() == originalWidth && resultSize.getHeight() == originalHeight) {
-                MediaController.extractRealEncoderBitrate(resultSize.getWidth(), resultSize.getHeight(), originalBitrate, false);
-            } else {
-                int targetBitrate = MediaController.makeVideoBitrate(originalHeight, originalWidth, originalBitrate, resultSize.getHeight(), resultSize.getWidth());
-                MediaController.extractRealEncoderBitrate(resultSize.getWidth(), resultSize.getHeight(), targetBitrate, false);
-            }
-        }
-    }
-
     private void updateWidthHeightBitrateForCompression() {
         if (compressionsCount <= 0) {
             return;
@@ -21861,18 +21888,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         if (bitrate != 0) {
-            final int encoderBitrate;
             if (sendPhotoType == SELECT_TYPE_AVATAR) {
                 bitrate = 1560000;
-                encoderBitrate = bitrate;
             } else if (resultWidth == originalWidth && resultHeight == originalHeight) {
                 bitrate = originalBitrate;
-                encoderBitrate = MediaController.extractRealEncoderBitrate(resultWidth, resultHeight, bitrate, false);
             } else {
                 bitrate = MediaController.makeVideoBitrate(originalHeight, originalWidth, originalBitrate, resultHeight, resultWidth);
-                encoderBitrate = MediaController.extractRealEncoderBitrate(resultWidth, resultHeight, bitrate, false);
             }
-            videoFramesSize = (long) (encoderBitrate / 8 * videoDuration / 1000);
+            int encoderBitrate = bitrate;
+            if (sendPhotoType == SELECT_TYPE_STICKER) {
+                VideoCodecSupport.EncodingPlan plan = new VideoCodecSupport.EncodingPlan(MediaController.VIDEO_MIME_TYPE, null, bitrate, VideoCodecSupport.normalizeFrameRate(videoFramerate));
+                encoderBitrate = MediaController.extractRealEncoderBitrate(resultWidth, resultHeight, plan);
+            }
+            videoFramesSize = (long) (encoderBitrate / 8.0 * videoDuration / 1000);
         }
     }
 
@@ -22006,6 +22034,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoTimelineView.setVideoPath(videoPath, videoPathOffset, start, end, livePhotoTimestampUs);
         videoPreviewMessageObject = null;
         muteVideo = muted || sendPhotoType == SELECT_TYPE_AVATAR;
+        videoOutputCodec = NekoConfig.videoOutputCodec;
+        videoSourceInfo = null;
 
         compressionsCount = -1;
         rotationValue = 0;
@@ -22019,21 +22049,21 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (currentLoadingVideoRunnable != this) {
                     return;
                 }
-                int videoBitrate = MediaController.getVideoBitrate(videoPath);
+                final VideoCodecSupport.SourceInfo sourceInfo = VideoCodecSupport.readSourceInfo(videoPath, videoPathOffset);
+                int videoBitrate = sourceInfo != null ? sourceInfo.videoBitrate : MediaController.getVideoBitrate(videoPath);
                 int[] params = new int[AnimatedFileInfo.PARAM_NUM_COUNT];
                 AnimatedFileNative.getVideoInfo(videoPath, params, videoPathOffset);
 
                 final boolean hasAudio = params[AnimatedFileInfo.PARAM_NUM_HAS_AUDIO] != 0;
                 videoConvertSupported = params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_VIDEO_CODEC] != 0 &&  (!hasAudio || params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_AUDIO_CODEC] != 0);
-                originalBitrate = bitrate = videoBitrate == -1 ? params[AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
+                originalBitrate = bitrate = videoBitrate <= 0 ? params[AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
 
                 if (videoConvertSupported) {
                     resultWidth = originalWidth = params[AnimatedFileInfo.PARAM_NUM_WIDTH];
                     resultHeight = originalHeight = params[AnimatedFileInfo.PARAM_NUM_HEIGHT];
                     updateCompressionsCount(originalWidth, originalHeight);
                     selectedCompression = compressQuality == -1 ? selectCompression() : compressQuality;
-                    prepareRealEncoderBitrate();
-                    isH264Video = MediaController.isH264Video(videoPath);
+                    isH264Video = sourceInfo != null ? MediaController.VIDEO_MIME_TYPE.equals(sourceInfo.mime) : MediaController.isH264Video(videoPath, videoPathOffset);
                 }
 
                 if (currentLoadingVideoRunnable != this) {
@@ -22045,7 +22075,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         return;
                     }
                     currentLoadingVideoRunnable = null;
-                    audioFramesSize = params[AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE];
+                    videoSourceInfo = sourceInfo;
+                    audioFramesSize = sourceInfo != null ? sourceInfo.audioBytes : params[AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE];
                     videoDuration = params[AnimatedFileInfo.PARAM_NUM_DURATION];
                     videoFramerate = params[AnimatedFileInfo.PARAM_NUM_FRAMERATE];
                     videoFramesSize = (long) (bitrate / 8 * videoDuration / 1000);

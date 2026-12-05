@@ -19,7 +19,7 @@ public class AudioRecoder {
     private static final int BYTES_PER_SHORT = 2;
     private final int TIMEOUT_USEC = 2500;
     private final int DEFAULT_SAMPLE_RATE = 44100;
-    private final int DEFAULT_BIT_RATE = 128000;
+    public static final int DEFAULT_BIT_RATE = 128000;
     private final int DEFAULT_CHANNEL_COUNT = 2;
 
     private ByteBuffer[] encoderInputBuffers;

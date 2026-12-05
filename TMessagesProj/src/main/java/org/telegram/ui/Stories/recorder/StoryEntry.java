@@ -41,6 +41,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
+import org.telegram.messenger.video.VideoCodecSupport;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
@@ -1238,6 +1239,17 @@ public class StoryEntry {
         return entries;
     }
 
+    private static int getStoryEncoderBitrate(VideoEditedInfo info) {
+        String encoderName = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? SharedConfig.findGoodHevcEncoder() : null;
+        String mime = encoderName == null ? MediaController.VIDEO_MIME_TYPE : "video/hevc";
+        int bitrate = info.bitrate <= 0 ? 921600 : info.bitrate;
+        if (!info.isPhoto && info.originalBitrate > 0) {
+            bitrate = Math.min(bitrate, info.originalBitrate);
+        }
+        VideoCodecSupport.EncodingPlan plan = new VideoCodecSupport.EncodingPlan(mime, encoderName, bitrate, VideoCodecSupport.normalizeFrameRate(info.framerate));
+        return MediaController.extractRealEncoderBitrate(info.resultWidth, info.resultHeight, plan);
+    }
+
     public void getVideoEditedInfo(@NonNull Utilities.Callback<VideoEditedInfo> whenDone) {
         if (!wouldBeVideo()) {
             whenDone.run(null);
@@ -1267,13 +1279,12 @@ public class StoryEntry {
             info.backgroundPath = backgroundFile == null ? null : backgroundFile.getPath();
 
             long generalOffset = 0;
-            final int encoderBitrate = MediaController.extractRealEncoderBitrate(info.resultWidth, info.resultHeight, info.bitrate, true);
             if (isVideo && videoPath != null && !isCollage()) {
                 info.originalPath = videoPath;
                 info.isPhoto = false;
                 info.framerate = Math.min(59, params[0][AnimatedFileInfo.PARAM_NUM_FRAMERATE]);
                 int videoBitrate = MediaController.getVideoBitrate(videoPath);
-                info.originalBitrate = videoBitrate == -1 ? params[0][AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
+                info.originalBitrate = videoBitrate <= 0 ? params[0][AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
                 if (info.originalBitrate < 1_000_000 && (mediaEntities != null && !mediaEntities.isEmpty())) {
                     info.bitrate = 2_000_000;
                     info.originalBitrate = -1;
@@ -1290,6 +1301,7 @@ public class StoryEntry {
                 info.estimatedDuration = info.endTime - info.startTime;
                 info.volume = videoVolume;
                 info.muted = muted;
+                final int encoderBitrate = getStoryEncoderBitrate(info);
                 info.estimatedSize = (long) (params[0][AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE] + params[0][AnimatedFileInfo.PARAM_NUM_DURATION] / 1000.0f * encoderBitrate / 8);
                 info.estimatedSize = Math.max(file.length(), info.estimatedSize);
                 info.filterState = filterState;
@@ -1350,6 +1362,7 @@ public class StoryEntry {
                 info.volume = 1f;
                 info.bitrate = -1;
                 info.framerate = 30;
+                final int encoderBitrate = getStoryEncoderBitrate(info);
                 info.estimatedSize = (long) (duration / 1000.0f * encoderBitrate / 8);
                 info.filterState = null;
             }

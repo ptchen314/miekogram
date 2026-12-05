@@ -3048,7 +3048,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 movie.setCacheFile(fileToWrite);
                 movie.setRotation(0);
                 movie.setSize(videoWidth, videoHeight);
-                mediaMuxer = new MP4Builder().createMovie(movie, false, false);
+                mediaMuxer = new MP4Builder().createMovie(movie, false, outputMimeType);
                 mediaMuxer.setAllowSyncFiles(false);
 
             } catch (Exception ioe) {

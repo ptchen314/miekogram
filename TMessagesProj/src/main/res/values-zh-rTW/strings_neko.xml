@@ -79,6 +79,15 @@
     <string name="IdTypeBOTAPI">Bot API</string>
     <string name="AutoPauseVideo">自動暫停影片</string>
     <string name="AutoPauseVideoAbout">當鎖定螢幕/切換到背景時</string>
+    <string name="VideoOutputCodec">影片輸出編碼</string>
+    <string name="VideoOutputCodecAuto">自動（預設）</string>
+    <string name="VideoOutputCodecH264">H.264</string>
+    <string name="VideoOutputCodecHEVC">HEVC（H.265）</string>
+    <string name="VideoOutputCodecAV1">AV1</string>
+    <string name="VideoOutputCodecAutoAbout">依硬體支援情況，優先選擇 AV1，其次為 HEVC，最後為 H.264。</string>
+    <string name="VideoOutputCodecH264About">Telegram 的預設編碼，播放相容性最佳。</string>
+    <string name="VideoOutputCodecHEVCAbout">目標影片位元率比 H.264 低 20%，需要相容的播放器。</string>
+    <string name="VideoOutputCodecAV1About">目標影片位元率比 H.264 低 30%，需要相容的播放器。</string>
     <string name="DisableProximityEvents">關閉「接近事件」（靠耳時會熄螢幕、切聲音到聽筒）</string>
     <string name="Page1Message2">Miekogram 是使用 Telegram API\n的**非官方**應用</string>
     <string name="MapDriftingFix">中國大陸地圖漂移修復</string>

@@ -29,7 +29,6 @@ import com.googlecode.mp4parser.boxes.mp4.objectdescriptors.SLConfigDescriptor;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -66,6 +65,7 @@ public class Track {
     private long[] sampleDurations;
     private ArrayList<SamplePresentationTime> samplePresentationTimes = new ArrayList<>();
     private boolean isAudio;
+    private boolean isAv1;
     private static Map<Integer, Integer> samplingFrequencyIndexMap = new HashMap<>();
     private boolean first = true;
 
@@ -96,6 +96,7 @@ public class Track {
             headerBox = new VideoMediaHeaderBox();
             sampleDescriptionBox = new SampleDescriptionBox();
             String mime = format.getString(MediaFormat.KEY_MIME);
+            isAv1 = "video/av01".equals(mime);
             if (mime.equals("video/avc")) {
                 VisualSampleEntry visualSampleEntry = new VisualSampleEntry("avc1");
                 visualSampleEntry.setDataReferenceIndex(1);
@@ -207,57 +208,26 @@ public class Track {
 
                 sampleDescriptionBox.addBox(visualSampleEntry);
             } else if (mime.equals("video/hevc")) {
-                if (format.getByteBuffer("csd-0") != null) {
-                    ByteBuffer byteBuffer = format.getByteBuffer("csd-0");
-                    byte bytes[] = byteBuffer.array();
-                    int vpsPosition = -1;
-                    int spsPosition = -1;
-                    int ppsPosition = -1;
-                    int countBufferInititation = 0;
-                    for (int i = 0; i < bytes.length; i++) {
-                        if (countBufferInititation == 3 && bytes[i] == 1) {
-                            if (vpsPosition == -1) {
-                                vpsPosition = i - 3;
-                            } else if (spsPosition == -1) {
-                                spsPosition = i - 3;
-                            } else if (ppsPosition == -1) {
-                                ppsPosition = i - 3;
-                            }
-                        }
-                        if (bytes[i] == 0) {
-                            countBufferInititation++;
-                        } else {
-                            countBufferInititation = 0;
-                        }
-                    }
-                    byte[] vps = new byte[spsPosition - 4];
-                    byte[] sps = new byte[ppsPosition - spsPosition - 4];
-                    byte[] pps = new byte[bytes.length - ppsPosition - 4];
-                    for (int i = 0; i < bytes.length; i++) {
-                        if (i < spsPosition) {
-                            if (i - 4 >= 0) {
-                                vps[i - 4] = bytes[i];
-                            }
-                        } else if (i < ppsPosition) {
-                            if (i - spsPosition - 4 >= 0) {
-                                sps[i - spsPosition - 4] = bytes[i];
-                            }
-                        } else {
-                            if (i - ppsPosition - 4 >= 0) {
-                                pps[i - ppsPosition - 4] = bytes[i];
-                            }
-                        }
-                    }
-
-                    try {
-                        VisualSampleEntry visualSampleEntry = HevcDecoderConfigurationRecord.parseFromCsd(Arrays.asList(ByteBuffer.wrap(vps),ByteBuffer.wrap(pps), ByteBuffer.wrap(sps)));
-                        visualSampleEntry.setWidth(width);
-                        visualSampleEntry.setHeight(height);
-                        sampleDescriptionBox.addBox(visualSampleEntry);
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                    }
+                try {
+                    VisualSampleEntry visualSampleEntry = parseHevcConfiguration(format.getByteBuffer("csd-0"));
+                    visualSampleEntry.setWidth(width);
+                    visualSampleEntry.setHeight(height);
+                    sampleDescriptionBox.addBox(visualSampleEntry);
+                } catch (IOException e) {
+                    throw new IllegalArgumentException("Invalid HEVC codec configuration", e);
                 }
+            } else if (isAv1) {
+                VisualSampleEntry visualSampleEntry = new VisualSampleEntry("av01");
+                visualSampleEntry.setDataReferenceIndex(1);
+                visualSampleEntry.setDepth(24);
+                visualSampleEntry.setFrameCount(1);
+                visualSampleEntry.setHorizresolution(72);
+                visualSampleEntry.setVertresolution(72);
+                visualSampleEntry.setWidth(width);
+                visualSampleEntry.setHeight(height);
+                visualSampleEntry.setCompressorname("AV1 Coding");
+                visualSampleEntry.addBox(new Av1ConfigurationBox(format.getByteBuffer("csd-0")));
+                sampleDescriptionBox.addBox(visualSampleEntry);
             }
         } else {
             volume = 1;
@@ -315,6 +285,58 @@ public class Track {
             audioSampleEntry.addBox(esds);
             sampleDescriptionBox.addBox(audioSampleEntry);
         }
+    }
+
+    private static VisualSampleEntry parseHevcConfiguration(ByteBuffer csd) throws IOException {
+        if (csd == null || !csd.hasRemaining()) {
+            throw new IllegalArgumentException("Missing HEVC csd-0");
+        }
+        ByteBuffer input = csd.duplicate();
+        ArrayList<ByteBuffer> parameterSets = new ArrayList<>();
+        int nalStart = -1;
+        int zeros = 0;
+        int found = 0;
+        for (int i = input.position(); i < input.limit(); i++) {
+            int value = input.get(i) & 0xff;
+            if (value == 1 && zeros >= 2) {
+                if (nalStart >= 0) {
+                    found |= addHevcParameterSet(input, nalStart, i - zeros, parameterSets);
+                }
+                nalStart = i + 1;
+            } else if (nalStart < 0 && value != 0) {
+                throw new IllegalArgumentException("Invalid HEVC Annex B codec configuration");
+            }
+            zeros = value == 0 ? zeros + 1 : 0;
+        }
+        if (nalStart >= 0) {
+            found |= addHevcParameterSet(input, nalStart, input.limit() - zeros, parameterSets);
+        }
+        if (found != 7) {
+            throw new IllegalArgumentException("HEVC codec configuration requires VPS, SPS and PPS");
+        }
+        return HevcDecoderConfigurationRecord.parseFromCsd(parameterSets);
+    }
+
+    private static int addHevcParameterSet(ByteBuffer input, int start, int end, ArrayList<ByteBuffer> parameterSets) {
+        if (end - start < 2) {
+            throw new IllegalArgumentException("Truncated HEVC parameter set");
+        }
+        int type = (input.get(start) >> 1) & 0x3f;
+        if (type < 32 || type > 34) {
+            return 0;
+        }
+        // The existing hvcC parser owns heap-backed, zero-offset NAL buffers.
+        byte[] nal = new byte[end - start];
+        ByteBuffer source = input.duplicate();
+        source.limit(end);
+        source.position(start);
+        source.get(nal);
+        parameterSets.add(ByteBuffer.wrap(nal));
+        return 1 << (type - 32);
+    }
+
+    boolean isAv1() {
+        return isAv1;
     }
 
     public long getTrackId() {

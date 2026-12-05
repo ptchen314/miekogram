@@ -30,6 +30,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 
+import dev.rileychh.nekogram.NekoConfig;
+
 public class MediaCodecVideoConvertor {
 
     private Muxer muxer;
@@ -52,12 +54,29 @@ public class MediaCodecVideoConvertor {
     private String outputMimeType;
     // Set after a failed conversion to retry without the codec speedups, which some devices reject.
     private boolean legacyCodecSetup;
+    // Index into VideoCodecSupport's encoder candidates; advanced after a failed conversion.
+    private int encoderCandidate;
+    private boolean hasNextEncoderCandidate;
+    // The uploader streams the output file, so the encoder may only change before any bytes are published.
+    private boolean publishedData;
 
     public boolean convertVideo(ConvertVideoParams convertVideoParams) {
         if (convertVideoParams.isSticker) {
             return WebmEncoder.convert(convertVideoParams, 0);
         }
-        this.callback = convertVideoParams.callback;
+        MediaController.VideoConvertorListener listener = convertVideoParams.callback;
+        this.callback = listener == null ? null : new MediaController.VideoConvertorListener() {
+            @Override
+            public boolean checkConversionCanceled() {
+                return listener.checkConversionCanceled();
+            }
+
+            @Override
+            public void didWriteData(long availableSize, float progress) {
+                publishedData = true;
+                listener.didWriteData(availableSize, progress);
+            }
+        };
         return convertVideoInternal(convertVideoParams, false, 0);
     }
 
@@ -108,12 +127,14 @@ public class MediaCodecVideoConvertor {
         boolean isAvatar = avatarStartTime >= 0;
         int videoTrackIndex = -5;
         String selectedEncoderName = null;
+        MediaFormat av1OutputFormat = null;
 
         final boolean isWebm = convertVideoParams.isSticker;
         boolean shouldUseHevc = isStory;
         outputMimeType = isWebm ? "video/x-vnd.on2.vp9" : shouldUseHevc ? "video/hevc" : "video/avc";
 
         boolean canBeBrokenEncoder = false;
+        hasNextEncoderCandidate = false;
         MediaCodec encoder = null;
         MediaCodec decoder = null;
         InputSurface inputSurface = null;
@@ -166,15 +187,13 @@ public class MediaCodecVideoConvertor {
                         FileLog.d("create photo encoder " + resultWidth + " " + resultHeight + " duration = " + duration);
                     }
 
-                    if (encoder == null) {
-                        encoder = createEncoderForMimeType();
-                    }
-
                     MediaFormat outputFormat = MediaFormat.createVideoFormat(outputMimeType, resultWidth, resultHeight);
                     outputFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                     outputFormat.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
                     outputFormat.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
                     outputFormat.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                    encoder = createEncoderForMimeType(outputFormat, NekoConfig.VIDEO_OUTPUT_H264,
+                            new VideoCodecSupport.BitrateBudget(bitrate, "video/avc"));
 
                     selectedEncoderName = encoder.getName();
                     canBeBrokenEncoder = "c2.qti.avc.encoder".equalsIgnoreCase(selectedEncoderName);
@@ -201,7 +220,7 @@ public class MediaCodecVideoConvertor {
                         movie.setCacheFile(cacheFile);
                         movie.setRotation(0);
                         movie.setSize(resultWidth, resultHeight);
-                        muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, outputMimeType.equals("video/hevc")));
+                        muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, outputMimeType));
                     }
 
                     int audioTrackIndex = -1;
@@ -239,7 +258,7 @@ public class MediaCodecVideoConvertor {
                                 }
                                 if (videoTrackIndex == -5 && newFormat != null) {
                                     videoTrackIndex = muxer.addTrack(newFormat, false);
-                                    if (newFormat.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) && newFormat.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) == 1) {
+                                    if (!outputMimeType.equals("video/av01") && newFormat.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) && newFormat.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) == 1) {
                                         ByteBuffer spsBuff = newFormat.getByteBuffer("csd-0");
                                         ByteBuffer ppsBuff = newFormat.getByteBuffer("csd-1");
                                         prependHeaderSize = (spsBuff == null ? 0 : spsBuff.limit()) + (ppsBuff == null ? 0 : ppsBuff.limit());
@@ -401,6 +420,7 @@ public class MediaCodecVideoConvertor {
 
                             extractor.selectTrack(videoIndex);
                             MediaFormat videoFormat = extractor.getTrackFormat(videoIndex);
+                            boolean chatEncoding = !isStory && !isAvatar && !isRound;
                             String encoderName = null;
                             if (isAvatar) {
                                 if (durationS <= 2000) {
@@ -418,9 +438,16 @@ public class MediaCodecVideoConvertor {
                             } else if (bitrate <= 0) {
                                 bitrate = 921600;
                             }
-                            if (originalBitrate > 0) {
+                            if (!chatEncoding && originalBitrate > 0) {
                                 bitrate = Math.min(originalBitrate, bitrate);
                             }
+                            VideoCodecSupport.BitrateBudget budget = chatEncoding
+                                    ? VideoCodecSupport.calculateBitrateBudget(originalWidth, originalHeight,
+                                            convertVideoParams.qualityWidth, convertVideoParams.qualityHeight,
+                                            convertVideoParams.bitrate, originalBitrate,
+                                            VideoCodecSupport.sourceInfoFromExtractor(extractor,
+                                                    new File(videoPath).length() - convertVideoParams.videoOffset))
+                                    : new VideoCodecSupport.BitrateBudget(bitrate, "video/avc");
 
                             long trueStartTime;// = startTime < 0 ? 0 : startTime;
                             if (avatarStartTime >= 0/* && trueStartTime == avatarStartTime*/) {
@@ -458,10 +485,6 @@ public class MediaCodecVideoConvertor {
                                 }
                             }
 
-                            if (encoder == null) {
-                                encoder = createEncoderForMimeType();
-                            }
-
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d("create encoder with w = " + w + " h = " + h + " bitrate = " + bitrate);
                             }
@@ -475,6 +498,11 @@ public class MediaCodecVideoConvertor {
                             outputFormat.setInteger("max-bitrate", bitrate);
                             outputFormat.setInteger(MediaFormat.KEY_FRAME_RATE, framerate);
                             outputFormat.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                            if (encoder == null) {
+                                encoder = createEncoderForMimeType(outputFormat, chatEncoding
+                                        ? convertVideoParams.videoOutputCodec : NekoConfig.VIDEO_OUTPUT_H264, budget);
+                            }
+                            bitrate = outputFormat.getInteger(MediaFormat.KEY_BIT_RATE);
 
                             boolean hasHDR = false;
                             int colorTransfer = 0, colorStandard = 0, colorRange = 0;
@@ -555,7 +583,7 @@ public class MediaCodecVideoConvertor {
                                 movie.setCacheFile(cacheFile);
                                 movie.setRotation(0);
                                 movie.setSize(resultWidth, resultHeight);
-                                muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, outputMimeType.equals("video/hevc")));
+                                muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, outputMimeType));
                             }
 
                             if (audioIndex >= 0) {
@@ -714,11 +742,23 @@ public class MediaCodecVideoConvertor {
                                     } else if (encoderStatus == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                                         MediaFormat newFormat = encoder.getOutputFormat();
                                         if (videoTrackIndex == -5 && newFormat != null) {
-                                            videoTrackIndex = muxer.addTrack(newFormat, false);
-                                            if (newFormat.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) && newFormat.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) == 1) {
-                                                ByteBuffer spsBuff = newFormat.getByteBuffer("csd-0");
-                                                ByteBuffer ppsBuff = newFormat.getByteBuffer("csd-1");
-                                                prependHeaderSize = (spsBuff == null ? 0 : spsBuff.limit()) + (ppsBuff == null ? 0 : ppsBuff.limit());
+                                            if (outputMimeType.equals("video/av01")) {
+                                                if (av1OutputFormat != null) {
+                                                    // A codec-config buffer can arrive before the format notification.
+                                                    ByteBuffer csd = Av1ConfigurationBox.preferCompleteCsd(
+                                                            newFormat.getByteBuffer("csd-0"), av1OutputFormat.getByteBuffer("csd-0"));
+                                                    if (csd != null) {
+                                                        newFormat.setByteBuffer("csd-0", csd);
+                                                    }
+                                                }
+                                                av1OutputFormat = newFormat;
+                                            } else {
+                                                videoTrackIndex = muxer.addTrack(newFormat, false);
+                                                if (newFormat.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) && newFormat.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) == 1) {
+                                                    ByteBuffer spsBuff = newFormat.getByteBuffer("csd-0");
+                                                    ByteBuffer ppsBuff = newFormat.getByteBuffer("csd-1");
+                                                    prependHeaderSize = (spsBuff == null ? 0 : spsBuff.limit()) + (ppsBuff == null ? 0 : ppsBuff.limit());
+                                                }
                                             }
                                         }
                                     } else if (encoderStatus < 0) {
@@ -729,7 +769,17 @@ public class MediaCodecVideoConvertor {
                                         if (encodedData == null) {
                                             throw new RuntimeException("encoderOutputBuffer " + encoderStatus + " was null");
                                         }
-                                        if (info.size > 1) {
+                                        if (videoTrackIndex == -5 && outputMimeType.equals("video/av01")
+                                                && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0 && info.size > 0) {
+                                            if (av1OutputFormat == null) {
+                                                av1OutputFormat = encoder.getOutputFormat();
+                                            }
+                                            ByteBuffer csd = Av1ConfigurationBox.copyCodecConfigIfNeeded(
+                                                    av1OutputFormat.getByteBuffer("csd-0"), encodedData, info.offset, info.size);
+                                            if (csd != null) {
+                                                av1OutputFormat.setByteBuffer("csd-0", csd);
+                                            }
+                                        } else if (info.size > 1) {
                                             if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                                                 if (prependHeaderSize != 0 && (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) {
                                                     info.offset += prependHeaderSize;
@@ -740,6 +790,13 @@ public class MediaCodecVideoConvertor {
                                                     firstEncode = false;
                                                 }
                                                 synchronized (muxer) {
+                                                    if (videoTrackIndex == -5 && outputMimeType.equals("video/av01")) {
+                                                        // Fall back to the first sample only when CSD lacks a sequence header.
+                                                        MediaFormat format = av1OutputFormat != null ? av1OutputFormat : encoder.getOutputFormat();
+                                                        format.setByteBuffer("csd-0", Av1ConfigurationBox.csdForFirstSample(
+                                                                format.getByteBuffer("csd-0"), encodedData, info.offset, info.size));
+                                                        videoTrackIndex = muxer.addTrack(format, false);
+                                                    }
                                                     long availableSize = muxer.writeSampleData(videoTrackIndex, encodedData, info, true);
                                                     if (availableSize != 0) {
                                                         if (callback != null) {
@@ -750,7 +807,17 @@ public class MediaCodecVideoConvertor {
                                                         }
                                                     }
                                                 }
-                                            } else if (videoTrackIndex == -5) {
+                                            } else if (videoTrackIndex == -5 && !outputMimeType.equals("video/av01")) {
+                                                if (!outputMimeType.equals("video/avc")) {
+                                                    MediaFormat newFormat = encoder.getOutputFormat();
+                                                    ByteBuffer csd = encodedData.duplicate();
+                                                    csd.position(info.offset);
+                                                    csd.limit(info.offset + info.size);
+                                                    newFormat.setByteBuffer("csd-0", csd.slice());
+                                                    videoTrackIndex = muxer.addTrack(newFormat, false);
+                                                    encoder.releaseOutputBuffer(encoderStatus, false);
+                                                    continue;
+                                                }
                                                 byte[] csd = new byte[info.size];
                                                 encodedData.limit(info.offset + info.size);
                                                 encodedData.position(info.offset);
@@ -926,7 +993,7 @@ public class MediaCodecVideoConvertor {
                     movie.setCacheFile(cacheFile);
                     movie.setRotation(0);
                     movie.setSize(resultWidth, resultHeight);
-                    muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, false));
+                    muxer = new Muxer(new MP4Builder().createMovie(movie, isSecret, "video/avc"));
                     readAndWriteTracks(extractor, muxer, info, startTime, endTime, duration, cacheFile, bitrate != -1 && !muted);
                 }
             }
@@ -982,6 +1049,12 @@ public class MediaCodecVideoConvertor {
             return convertVideoInternal(convertVideoParams, increaseTimeout, triesCount + 1);
         }
 
+        if (error && hasNextEncoderCandidate && !publishedData && (callback == null || !callback.checkConversionCanceled())) {
+            FileLog.e("conversion with " + outputMimeType + " encoder " + selectedEncoderName + " failed, trying the next encoder");
+            encoderCandidate++;
+            return convertVideoInternal(convertVideoParams, increaseTimeout, triesCount + 1);
+        }
+
         if (repeatWithIncreasedTimeout) {
             return convertVideoInternal(convertVideoParams, true, triesCount + 1);
         }
@@ -1023,49 +1096,35 @@ public class MediaCodecVideoConvertor {
         }
     }
 
-    private MediaCodec createEncoderForMimeType() throws IOException {
-        MediaCodec encoder = null;//MediaCodec.createEncoderByType(outputMimeType);
-        if (outputMimeType.equals("video/hevc") && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            String encoderName = SharedConfig.findGoodHevcEncoder();
-            if (encoderName != null) {
-                encoder = MediaCodec.createByCodecName(encoderName);
+    private MediaCodec createEncoderForMimeType(MediaFormat format, int preferredOutputCodec, VideoCodecSupport.BitrateBudget budget) throws IOException {
+        String encoderName = null;
+        if (outputMimeType.equals("video/avc")) {
+            VideoCodecSupport.EncodingPlan plan = VideoCodecSupport.resolveEncodingPlan(
+                    format.getInteger(MediaFormat.KEY_WIDTH), format.getInteger(MediaFormat.KEY_HEIGHT),
+                    format.getInteger(MediaFormat.KEY_FRAME_RATE), budget,
+                    preferredOutputCodec, encoderCandidate);
+            hasNextEncoderCandidate = plan.hasFallback;
+            encoderName = plan.encoderName;
+            outputMimeType = plan.mime;
+            format.setInteger(MediaFormat.KEY_BIT_RATE, plan.bitrate);
+            format.setInteger("max-bitrate", plan.bitrate);
+            format.setInteger(MediaFormat.KEY_FRAME_RATE, plan.frameRate);
+        } else if (outputMimeType.equals("video/hevc")) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                encoderName = SharedConfig.findGoodHevcEncoder();
             }
-        } else {
-            if (outputMimeType.equals("video/hevc")) {
+            if (encoderName == null) {
                 outputMimeType = "video/avc";
             }
-            encoder = MediaCodec.createEncoderByType(outputMimeType);
         }
-//        if (encoder != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && "c2.qti.avc.encoder".equals(encoder.getName())) {
-//            FileLog.d("searching another encoder to replace c2.qti.avc.encoder");
-//            MediaCodecInfo[] infos = new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos();
-//            for (MediaCodecInfo codecInfo : infos) {
-//                if (codecInfo != null && codecInfo.isEncoder() && !"c2.qti.avc.encoder".equals(codecInfo.getName())) {
-//                    String[] types = codecInfo.getSupportedTypes();
-//                    boolean found = false;
-//                    for (int i = 0; i < types.length; ++i) {
-//                        if (types[i] != null && types[i].startsWith(outputMimeType)) {
-//                            found = true;
-//                            break;
-//                        }
-//                    }
-//                    if (found) {
-//                        FileLog.d("blacklisting c2.qti.avc.encoder, replacing it with " + codecInfo.getName());
-//                        encoder.release();
-//                        encoder = MediaCodec.createByCodecName(codecInfo.getName());
-//                        break;
-//                    }
-//                }
-//            }
-//        }
-        if (encoder == null && outputMimeType.equals("video/hevc")) {
-            outputMimeType = "video/avc";
-            encoder = MediaCodec.createEncoderByType(outputMimeType);
-        }
-        return encoder;
+        format.setString(MediaFormat.KEY_MIME, outputMimeType);
+        return encoderName == null ? MediaCodec.createEncoderByType(outputMimeType) : MediaCodec.createByCodecName(encoderName);
     }
 
     public static void cutOfNalData(String outputMimeType, ByteBuffer encodedData, MediaCodec.BufferInfo info) {
+        if (outputMimeType.equals("video/av01")) {
+            return;
+        }
         int maxNalCount = 1;
         if (outputMimeType.equals("video/hevc")) {
             maxNalCount = 3;
@@ -1711,6 +1770,17 @@ public class MediaCodecVideoConvertor {
         ArrayList<String> types = new ArrayList<>();
         String mainType = format.getString(MediaFormat.KEY_MIME);
         types.add(mainType);
+        if ("video/av01".equals(mainType)) {
+            String decoderName = VideoCodecSupport.findHardwareCodec(format, false);
+            if (decoderName == null) {
+                throw new IllegalArgumentException("No hardware decoder supports this AV1 format");
+            }
+            try {
+                return MediaCodec.createByCodecName(decoderName);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        }
         if ("video/dolby-vision".equals(mainType)) {
             types.add("video/hevc");
             types.add("video/avc");
@@ -1738,7 +1808,9 @@ public class MediaCodecVideoConvertor {
         boolean isSecret;
         int originalWidth, originalHeight;
         int resultWidth, resultHeight;
+        int qualityWidth, qualityHeight;
         int framerate;
+        int videoOutputCodec;
         int bitrate;
         int originalBitrate;
         long startTime;
@@ -1794,8 +1866,11 @@ public class MediaCodecVideoConvertor {
             params.originalHeight = originalHeight;
             params.resultWidth = resultWidth;
             params.resultHeight = resultHeight;
+            params.qualityWidth = info.resultWidth;
+            params.qualityHeight = info.resultHeight;
             params.framerate = framerate;
             params.bitrate = bitrate;
+            params.videoOutputCodec = info.videoOutputCodec;
             params.originalBitrate = originalBitrate;
             params.startTime = startTime;
             params.endTime = endTime;
