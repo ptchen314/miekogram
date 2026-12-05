@@ -5022,15 +5022,37 @@ public class MediaDataController extends BaseController {
         if (maxShortcuts <= 0) {
             maxShortcuts = 5;
         }
-        ArrayList<TLRPC.TL_topPeer> hintsFinal = new ArrayList<>();
+        ArrayList<Long> peerIds = new ArrayList<>();
         if (SharedConfig.passcodeHash.length() <= 0) {
             for (int a = 0; a < hints.size(); a++) {
-                hintsFinal.add(hints.get(a));
-                if (hintsFinal.size() == maxShortcuts - 2) {
+                peerIds.add(MessageObject.getPeerId(hints.get(a).peer));
+                if (peerIds.size() == maxShortcuts - 2) {
                     break;
                 }
             }
         }
+        // Saved Messages reveals no contact names, so it stays available even with a passcode.
+        long selfId = getUserConfig().getClientUserId();
+        TLRPC.User selfUser = getUserConfig().getCurrentUser();
+        boolean includeSaved = NekoConfig.savedMessagesInShare != NekoConfig.SAVED_SHARE_HIDDEN && selfId != 0 && selfUser != null;
+        boolean pinSaved = NekoConfig.savedMessagesInShare == NekoConfig.SAVED_SHARE_PINNED;
+        Bitmap savedBitmap = null;
+        if (includeSaved) {
+            peerIds.remove((Long) selfId);
+            // Shortcuts pushed later count as more recently used, so a pinned Saved Messages goes last.
+            if (pinSaved) {
+                peerIds.add(selfId);
+            } else {
+                peerIds.add(0, selfId);
+            }
+            int size = AndroidUtilities.dp(48);
+            savedBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            AvatarDrawable avatarDrawable = new AvatarDrawable(selfUser);
+            avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
+            avatarDrawable.setBounds(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(46), AndroidUtilities.dp(46));
+            avatarDrawable.draw(new Canvas(savedBitmap));
+        }
+        final Bitmap savedBitmapFinal = savedBitmap;
         boolean recreateShortcuts = Build.VERSION.SDK_INT >= 30;
         Utilities.globalQueue.postRunnable(() -> {
             try {
@@ -5049,9 +5071,8 @@ public class MediaDataController extends BaseController {
                     List<ShortcutInfoCompat> currentShortcuts = ShortcutManagerCompat.getDynamicShortcuts(ApplicationLoader.applicationContext);
                     if (currentShortcuts != null && !currentShortcuts.isEmpty()) {
                         newShortcutsIds.add("compose");
-                        for (int a = 0; a < hintsFinal.size(); a++) {
-                            TLRPC.TL_topPeer hint = hintsFinal.get(a);
-                            newShortcutsIds.add("did3_" + MessageObject.getPeerId(hint.peer));
+                        for (int a = 0; a < peerIds.size(); a++) {
+                            newShortcutsIds.add("did3_" + peerIds.get(a));
                         }
                         for (int a = 0; a < currentShortcuts.size(); a++) {
                             String id = currentShortcuts.get(a).getId();
@@ -5096,13 +5117,14 @@ public class MediaDataController extends BaseController {
                 HashSet<String> category = new HashSet<>(1);
                 category.add(SHORTCUT_CATEGORY);
 
-                for (int a = 0; a < hintsFinal.size(); a++) {
+                int hintRank = includeSaved && pinSaved ? 2 : 1;
+                for (int a = 0; a < peerIds.size(); a++) {
                     Intent shortcutIntent = new Intent(ApplicationLoader.applicationContext, OpenChatReceiver.class);
-                    TLRPC.TL_topPeer hint = hintsFinal.get(a);
 
                     TLRPC.User user = null;
                     TLRPC.Chat chat = null;
-                    long peerId = MessageObject.getPeerId(hint.peer);
+                    long peerId = peerIds.get(a);
+                    boolean isSaved = includeSaved && peerId == selfId;
                     if (DialogObject.isUserDialog(peerId)) {
                         shortcutIntent.putExtra("userId", peerId);
                         user = getMessagesController().getUser(peerId);
@@ -5117,7 +5139,9 @@ public class MediaDataController extends BaseController {
                     String name;
                     TLRPC.FileLocation photo = null;
 
-                    if (user != null) {
+                    if (isSaved) {
+                        name = LocaleController.getString(R.string.SavedMessages);
+                    } else if (user != null) {
                         name = ContactsController.formatName(user.first_name, user.last_name);
                         if (user.photo != null) {
                             photo = user.photo.photo_small;
@@ -5135,7 +5159,7 @@ public class MediaDataController extends BaseController {
                     shortcutIntent.putExtra("hash", SharedConfig.directShareHash);
                     shortcutIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
-                    Bitmap bitmap = null;
+                    Bitmap bitmap = isSaved ? savedBitmapFinal : null;
                     if (photo != null) {
                         try {
                             File path = getFileLoader().getPathToAttach(photo, true);
@@ -5172,10 +5196,11 @@ public class MediaDataController extends BaseController {
                     if (TextUtils.isEmpty(name)) {
                         name = " ";
                     }
+                    int rank = isSaved ? (pinSaved ? 1 : peerIds.size() + 1) : hintRank++;
                     ShortcutInfoCompat.Builder builder = new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, id)
                             .setShortLabel(name)
                             .setLongLabel(name)
-                            .setRank(1 + a)
+                            .setRank(rank)
                             .setIntent(shortcutIntent);
                     if (SharedConfig.directShare) {
                         builder.setCategories(category);

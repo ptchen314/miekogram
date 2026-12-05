@@ -67,6 +67,10 @@ public class NekoConfig {
     public static final int VIDEO_OUTPUT_AV1 = 2;
     public static final int VIDEO_OUTPUT_AUTO = 3;
 
+    public static final int SAVED_SHARE_HIDDEN = 0;
+    public static final int SAVED_SHARE_SHOWN = 1;
+    public static final int SAVED_SHARE_PINNED = 2;
+
     private static final Object sync = new Object();
 
     public static int cameraInVideoMessages = CAMERA_LAST;
@@ -76,6 +80,7 @@ public class NekoConfig {
     public static int idType = ID_TYPE_API;
     public static int maxRecentStickers = 20;
     public static int nameOrder = 1;
+    public static int savedMessagesInShare = SAVED_SHARE_SHOWN;
     public static int tabletMode = TABLET_AUTO;
     public static int tabsTitleType = TITLE_TYPE_MIX;
     public static int transcribeProvider = TRANSCRIBE_PREMIUM;
@@ -191,6 +196,7 @@ public class NekoConfig {
             tabsTitleType = preferences.getInt("tabsTitleType2", TITLE_TYPE_MIX);
             transcribeProvider = preferences.getInt("transcribeProvider", TRANSCRIBE_PREMIUM);
             transType = preferences.getInt("transType", TRANS_TYPE_NEKO);
+            savedMessagesInShare = preferences.getInt("savedMessagesInShare", SAVED_SHARE_SHOWN);
             videoOutputCodec = preferences.getInt("videoOutputCodec", VIDEO_OUTPUT_AUTO);
             stickerSize = preferences.getFloat("stickerSize", 14.0f);
             accentAsNotificationColor = preferences.getBoolean("accentAsNotificationColor", false);
@@ -306,6 +312,9 @@ public class NekoConfig {
         }
         if (preferences.contains("transType")) {
             object.addProperty("transType", preferences.getInt("transType", TRANS_TYPE_NEKO));
+        }
+        if (preferences.contains("savedMessagesInShare")) {
+            object.addProperty("savedMessagesInShare", preferences.getInt("savedMessagesInShare", SAVED_SHARE_SHOWN));
         }
         if (preferences.contains("videoOutputCodec")) {
             object.addProperty("videoOutputCodec", preferences.getInt("videoOutputCodec", VIDEO_OUTPUT_AUTO));
@@ -572,6 +581,9 @@ public class NekoConfig {
         }
         if (object.has("transType")) {
             editor.putInt("transType", object.get("transType").getAsInt());
+        }
+        if (object.has("savedMessagesInShare")) {
+            editor.putInt("savedMessagesInShare", object.get("savedMessagesInShare").getAsInt());
         }
         if (object.has("videoOutputCodec")) {
             editor.putInt("videoOutputCodec", object.get("videoOutputCodec").getAsInt());
@@ -853,6 +865,11 @@ public class NekoConfig {
     public static void setTransType(int value) {
         transType = value;
         preferences.edit().putInt("transType", value).apply();
+    }
+
+    public static void setSavedMessagesInShare(int value) {
+        savedMessagesInShare = value;
+        preferences.edit().putInt("savedMessagesInShare", value).apply();
     }
 
     public static void setVideoOutputCodec(int value) {

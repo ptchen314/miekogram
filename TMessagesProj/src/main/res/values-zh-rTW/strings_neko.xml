@@ -46,6 +46,10 @@
     <string name="ProviderLingocloud">彩雲小譯</string>
     <string name="UndoTranslate">撤銷翻譯</string>
     <string name="OpenArchiveOnPull">下拉開啟已封存對話</string>
+    <string name="SavedMessagesInShare">分享選單中的「我的收藏」</string>
+    <string name="SavedMessagesInShareHidden">隱藏</string>
+    <string name="SavedMessagesInShareShown">顯示</string>
+    <string name="SavedMessagesInSharePinned">置頂</string>
     <string name="HideKeyboardOnChatScroll">當滾動瀏覽對話時收起鍵盤</string>
     <string name="CheckAllAdministrated">新增管理員</string>
     <string name="RearVideoMessages">影片訊息中使用後置鏡頭</string>

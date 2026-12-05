@@ -50,6 +50,10 @@
     <string name="ProviderLingocloud">Lingocloud</string>
     <string name="UndoTranslate">Undo translate</string>
     <string name="OpenArchiveOnPull">Open Archive on pulldown</string>
+    <string name="SavedMessagesInShare">Saved Messages in share menu</string>
+    <string name="SavedMessagesInShareHidden">Hidden</string>
+    <string name="SavedMessagesInShareShown">Shown</string>
+    <string name="SavedMessagesInSharePinned">Pinned first</string>
     <string name="HideKeyboardOnChatScroll">Hide keyboard on chat scroll</string>
     <string name="CheckAllAdministrated">Add administrated</string>
     <string name="RearVideoMessages">Rear camera in Video Messages</string>

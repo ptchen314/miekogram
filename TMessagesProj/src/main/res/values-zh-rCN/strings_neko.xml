@@ -46,6 +46,10 @@
     <string name="ProviderLingocloud">彩云小译</string>
     <string name="UndoTranslate">撤销翻译</string>
     <string name="OpenArchiveOnPull">下拉打开已归档对话</string>
+    <string name="SavedMessagesInShare">分享菜单中的“收藏夹”</string>
+    <string name="SavedMessagesInShareHidden">隐藏</string>
+    <string name="SavedMessagesInShareShown">显示</string>
+    <string name="SavedMessagesInSharePinned">置顶</string>
     <string name="HideKeyboardOnChatScroll">当滚动浏览对话时隐藏键盘</string>
     <string name="CheckAllAdministrated">添加管理的群组与频道</string>
     <string name="RearVideoMessages">视频留言默认使用后置摄像头</string>

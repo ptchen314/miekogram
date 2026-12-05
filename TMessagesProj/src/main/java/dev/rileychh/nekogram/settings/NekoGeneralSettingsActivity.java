@@ -7,6 +7,7 @@ import android.view.View;
 import androidx.core.text.HtmlCompat;
 
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
@@ -51,6 +52,7 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
     private final int disabledInstantCameraRow = rowId++;
     private final int askBeforeCallRow = rowId++;
     private final int openArchiveOnPullRow = rowId++;
+    private final int savedMessagesInShareRow = rowId++;
 
     private CharSequence getTranslationProvider() {
         var providers = Translator.getProviders();
@@ -191,6 +193,11 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCheck(disabledInstantCameraRow, LocaleController.getString(R.string.DisableInstantCamera)).slug("disabledInstantCamera").setChecked(NekoConfig.disableInstantCamera));
         items.add(UItem.asCheck(askBeforeCallRow, LocaleController.getString(R.string.AskBeforeCalling)).slug("askBeforeCall").setChecked(NekoConfig.askBeforeCall));
         items.add(UItem.asCheck(openArchiveOnPullRow, LocaleController.getString(R.string.OpenArchiveOnPull)).slug("openArchiveOnPull").setChecked(NekoConfig.openArchiveOnPull));
+        items.add(TextSettingsCellFactory.of(savedMessagesInShareRow, LocaleController.getString(R.string.SavedMessagesInShare), switch (NekoConfig.savedMessagesInShare) {
+            case NekoConfig.SAVED_SHARE_HIDDEN -> LocaleController.getString(R.string.SavedMessagesInShareHidden);
+            case NekoConfig.SAVED_SHARE_PINNED -> LocaleController.getString(R.string.SavedMessagesInSharePinned);
+            default -> LocaleController.getString(R.string.SavedMessagesInShareShown);
+        }).slug("savedMessagesInShare"));
         items.add(UItem.asShadow(null));
     }
 
@@ -255,6 +262,20 @@ public class NekoGeneralSettingsActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(NekoConfig.askBeforeCall);
             }
+        } else if (id == savedMessagesInShareRow) {
+            ArrayList<String> arrayList = new ArrayList<>();
+            ArrayList<Integer> types = new ArrayList<>();
+            arrayList.add(LocaleController.getString(R.string.SavedMessagesInShareHidden));
+            types.add(NekoConfig.SAVED_SHARE_HIDDEN);
+            arrayList.add(LocaleController.getString(R.string.SavedMessagesInShareShown));
+            types.add(NekoConfig.SAVED_SHARE_SHOWN);
+            arrayList.add(LocaleController.getString(R.string.SavedMessagesInSharePinned));
+            types.add(NekoConfig.SAVED_SHARE_PINNED);
+            showPopup(arrayList, types.indexOf(NekoConfig.savedMessagesInShare), item, view, i -> {
+                NekoConfig.setSavedMessagesInShare(types.get(i));
+                listView.adapter.notifyItemChanged(position, PARTIAL);
+                MediaDataController.getInstance(UserConfig.selectedAccount).buildShortcuts();
+            });
         } else if (id == idTypeRow) {
             ArrayList<String> arrayList = new ArrayList<>();
             ArrayList<Integer> types = new ArrayList<>();
