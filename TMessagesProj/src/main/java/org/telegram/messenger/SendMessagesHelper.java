@@ -12018,7 +12018,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return "";
         }
         VideoCodecSupport.EncodingPlan plan = VideoCodecSupport.getVideoEncodingPlan(info);
-        return "_chatcodec3_" + info.videoOutputCodec + "_" + plan.mime + "_" + plan.encoderName + "_" + plan.bitrate + "_" + plan.frameRate;
+        return "_chatcodec4_" + info.videoOutputCodec + "_" + plan.mime + "_" + plan.encoderName + "_" + plan.bitrate + "_" + plan.frameRate;
     }
 
     private static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset) {

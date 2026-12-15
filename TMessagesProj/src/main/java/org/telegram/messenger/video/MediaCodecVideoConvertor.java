@@ -504,21 +504,30 @@ public class MediaCodecVideoConvertor {
                             }
                             bitrate = outputFormat.getInteger(MediaFormat.KEY_BIT_RATE);
 
-                            boolean hasHDR = false;
-                            int colorTransfer = 0, colorStandard = 0, colorRange = 0;
+                            boolean toneMapToSdr = false;
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                if (videoFormat.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
-                                    colorTransfer = videoFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER);
+                                int colorTransfer = videoFormat.containsKey(MediaFormat.KEY_COLOR_TRANSFER)
+                                        ? videoFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER) : 0;
+                                int colorStandard = videoFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)
+                                        ? videoFormat.getInteger(MediaFormat.KEY_COLOR_STANDARD) : 0;
+                                if (hdrInfo == null && colorStandard == MediaFormat.COLOR_STANDARD_BT2020
+                                        && (colorTransfer == MediaFormat.COLOR_TRANSFER_ST2084 || colorTransfer == MediaFormat.COLOR_TRANSFER_HLG)) {
+                                    hdrInfo = new StoryEntry.HDRInfo();
+                                    hdrInfo.colorTransfer = colorTransfer;
+                                    hdrInfo.colorStandard = colorStandard;
+                                    if (videoFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+                                        hdrInfo.colorRange = videoFormat.getInteger(MediaFormat.KEY_COLOR_RANGE);
+                                    }
                                 }
-                                if (videoFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
-                                    colorStandard = videoFormat.getInteger(MediaFormat.KEY_COLOR_STANDARD);
-                                }
-                                if (videoFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
-                                    colorRange = videoFormat.getInteger(MediaFormat.KEY_COLOR_RANGE);
-                                }
-                                if ((colorTransfer == MediaFormat.COLOR_TRANSFER_ST2084 || colorTransfer == MediaFormat.COLOR_TRANSFER_HLG) && colorStandard == MediaFormat.COLOR_STANDARD_BT2020) {
-                                    hasHDR = true;
-                                }
+                                toneMapToSdr = hdrInfo != null && hdrInfo.getHDRType() != 0;
+                                // The HDR shader emits sRGB. Otherwise keep the source RGB colorimetry;
+                                // an unspecified encoder standard would default to BT.2020 at UHD.
+                                outputFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD,
+                                        toneMapToSdr || colorStandard == 0 ? MediaFormat.COLOR_STANDARD_BT709 : colorStandard);
+                                outputFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, toneMapToSdr
+                                        ? androidx.media3.common.C.COLOR_TRANSFER_SRGB
+                                        : colorTransfer == 0 ? MediaFormat.COLOR_TRANSFER_SDR_VIDEO : colorTransfer);
+                                outputFormat.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
                             }
 
                             if (Build.VERSION.SDK_INT < 23 && Math.min(h, w) <= 480 && !isAvatar) {
@@ -539,18 +548,8 @@ public class MediaCodecVideoConvertor {
                             inputSurface.makeCurrent();
                             encoder.start();
 
-                            if (hdrInfo == null && hasHDR) {
-                                hdrInfo = new StoryEntry.HDRInfo();
-                                hdrInfo.colorTransfer = colorTransfer;
-                                hdrInfo.colorStandard = colorStandard;
-                                hdrInfo.colorRange = colorRange;
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                    outputFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
-                                }
-                            }
-
                             outputSurface = new OutputSurface(savedFilterState, null, paintPath, blurPath, mediaEntities, cropState, resultWidth, resultHeight, originalWidth, originalHeight, rotationValue, framerate, false, gradientTopColor, gradientBottomColor, hdrInfo, convertVideoParams);
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && hdrInfo != null && hdrInfo.getHDRType() != 0) {
+                            if (toneMapToSdr) {
                                 outputSurface.changeFragmentShader(
                                         hdrFragmentShader(originalWidth, originalHeight, resultWidth, resultHeight, true, hdrInfo, 8, rotationValue == 90 || rotationValue == 270),
                                         hdrFragmentShader(originalWidth, originalHeight, resultWidth, resultHeight, false, hdrInfo, 8, rotationValue == 90 || rotationValue == 270),
