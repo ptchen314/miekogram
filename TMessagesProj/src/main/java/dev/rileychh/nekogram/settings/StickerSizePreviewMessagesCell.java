@@ -28,8 +28,8 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.Stories.recorder.HintView2;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import dev.rileychh.nekogram.NekoConfig;
 import dev.rileychh.nekogram.helpers.MessageHelper;
